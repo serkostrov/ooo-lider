@@ -119,8 +119,8 @@ function NewRequestForm({
       }}
     >
       <p className="-mt-1 text-sm text-muted-foreground">
-        Дата формирования: сегодня, {formatDate(mskToday())}. Пикеты и остальные данные прораб заполнит в карточке и
-        переведёт заявку дальше.
+        Дата формирования: сегодня, {formatDate(mskToday())}. Вид работ, диаметр, давление, пикеты и остальное —
+        в карточке заявки после создания.
       </p>
 
       <div className="grid gap-5 sm:grid-cols-2">

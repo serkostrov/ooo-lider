@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
-import { canCreateAdhocStage } from "@/lib/permissions";
+import { canCreateAdhocStage, isRequestInitiatorRole } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,6 +12,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useObject } from "@/components/objects/data";
 import { ObjectHeader } from "@/components/objects/ObjectHeader";
 import { ObjectEmergencyButton } from "@/components/objects/ObjectEmergency";
+import { ForemanDesktop } from "@/components/objects/ForemanDesktop";
 import { StagesTable } from "@/components/stages/StagesTable";
 import { StagesExport } from "@/components/stages/StagesExport";
 import { ObjectStagesSchema } from "@/components/stages/ObjectStagesSchema";
@@ -44,6 +45,8 @@ function ObjectPage() {
   const me = useProfile();
   const { is_admin } = me;
   const allowAdhoc = canCreateAdhocStage(me);
+  /** Стол прораба/ПТО: виды заявок слева + этапы. Админ/офис — прежний экран. */
+  const showForemanDesk = isRequestInitiatorRole(me) && !is_admin;
   const { data: o, isLoading } = useObject(id);
   const { data: stages = [] } = useObjectStages(id);
   const [tabChromeHost, setTabChromeHost] = useState<HTMLDivElement | null>(null);
@@ -112,54 +115,65 @@ function ObjectPage() {
           value="stages"
           className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
         >
-          <div className="mb-2 flex shrink-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
-              <div className="flex h-8 min-w-0 flex-1 items-center gap-0.5 rounded-md bg-muted p-0.5 sm:inline-flex sm:w-auto sm:flex-none">
-                {(
-                  [
-                    { id: "table" as const, label: "Таблица" },
-                    { id: "schema" as const, label: "Схема" },
-                  ] as const
-                ).map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    aria-pressed={stagesLayout === b.id}
-                    onClick={() => setStagesLayout(b.id)}
-                    className={cn(
-                      "h-7 flex-1 rounded-sm px-2.5 text-sm font-medium transition-colors sm:flex-none",
-                      stagesLayout === b.id
-                        ? "bg-card text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {allowAdhoc ? <AddAdhocStageDialog objectId={id} compact /> : null}
-                {is_admin ? <StageDeadlinesBulk objectId={id} compact /> : null}
-                {stagesLayout === "schema" ? (
-                  <StagesExport objectName={o.name} stages={stages} />
-                ) : null}
-              </div>
-            </div>
-            <div
-              ref={tab === "stages" && stagesLayout === "table" ? setTabChromeHost : undefined}
-              className="flex w-full min-w-0 flex-wrap items-center gap-1.5 empty:hidden sm:w-auto sm:flex-1"
-            />
-          </div>
-          {stagesLayout === "schema" ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <ObjectStagesSchema objectId={id} stages={stages} />
-            </div>
-          ) : (
-            <StagesTable
+          {showForemanDesk ? (
+            <ForemanDesktop
               objectId={id}
-              chromeHost={tab === "stages" && stagesLayout === "table" ? tabChromeHost : null}
-              toolbar={(visible) => <StagesExport objectName={o.name} stages={visible} />}
+              objectName={o.name}
+              chromeHost={tab === "stages" ? tabChromeHost : null}
+              onChromeHost={setTabChromeHost}
             />
+          ) : (
+            <>
+              <div className="mb-2 flex shrink-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
+                  <div className="flex h-8 min-w-0 flex-1 items-center gap-0.5 rounded-md bg-muted p-0.5 sm:inline-flex sm:w-auto sm:flex-none">
+                    {(
+                      [
+                        { id: "table" as const, label: "Таблица" },
+                        { id: "schema" as const, label: "Схема" },
+                      ] as const
+                    ).map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        aria-pressed={stagesLayout === b.id}
+                        onClick={() => setStagesLayout(b.id)}
+                        className={cn(
+                          "h-7 flex-1 rounded-sm px-2.5 text-sm font-medium transition-colors sm:flex-none",
+                          stagesLayout === b.id
+                            ? "bg-card text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {allowAdhoc ? <AddAdhocStageDialog objectId={id} compact /> : null}
+                    {is_admin ? <StageDeadlinesBulk objectId={id} compact /> : null}
+                    {stagesLayout === "schema" ? (
+                      <StagesExport objectName={o.name} stages={stages} />
+                    ) : null}
+                  </div>
+                </div>
+                <div
+                  ref={tab === "stages" && stagesLayout === "table" ? setTabChromeHost : undefined}
+                  className="flex w-full min-w-0 flex-wrap items-center gap-1.5 empty:hidden sm:w-auto sm:flex-1"
+                />
+              </div>
+              {stagesLayout === "schema" ? (
+                <div className="min-h-0 flex-1 overflow-auto">
+                  <ObjectStagesSchema objectId={id} stages={stages} />
+                </div>
+              ) : (
+                <StagesTable
+                  objectId={id}
+                  chromeHost={tab === "stages" && stagesLayout === "table" ? tabChromeHost : null}
+                  toolbar={(visible) => <StagesExport objectName={o.name} stages={visible} />}
+                />
+              )}
+            </>
           )}
         </TabsContent>
 

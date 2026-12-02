@@ -35,6 +35,11 @@ import { RequestComments, commentsQuery } from "@/components/requests/card/Reque
 import { RequestDocPreviewButton } from "@/components/requests/card/RequestDocPreview";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import {
+  hasTechnadzorWorkSelect,
+  isTechnadzorFieldVisible,
+  technadzorRequiredLabels,
+} from "@/lib/request-work-type-fields";
 import { fieldLabelClass, fieldStackClass, panelClass, tabsListClass, tabTriggerClass } from "@/lib/ui";
 import { useProfile } from "@/lib/profile";
 import {
@@ -215,7 +220,19 @@ function RequestCard() {
   const requiredIds = toStatus
     ? requiredFieldIdsForTransition(scenario, active, toStatus)
     : new Set<string>();
-  const requiredNow = active.filter((f) => requiredIds.has(f.id));
+  const workTypeField = hasTechnadzorWorkSelect(active)
+    ? active.find((f) => f.label === "Виды работ")
+    : undefined;
+  const workTypeVal = workTypeField ? valueOf(workTypeField.id) : undefined;
+  for (const label of technadzorRequiredLabels(workTypeVal)) {
+    const f = active.find((x) => x.label === label);
+    if (f) requiredIds.add(f.id);
+  }
+  const requiredNow = active.filter((f) => {
+    if (!requiredIds.has(f.id)) return false;
+    if (workTypeField && !isTechnadzorFieldVisible(f.label, workTypeVal)) return false;
+    return true;
+  });
   const missingRequired = requiredNow.filter(isMissing).map((f) => f.label);
   const orphan = values.filter((v) => !activeIds.has(v.field_id) && v.field_type !== "file");
   const doneByName = r.done_by ? profiles.find((p) => p.id === r.done_by)?.full_name ?? null : null;

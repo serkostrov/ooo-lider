@@ -31,7 +31,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { ProfileContext, type CurrentProfile } from "@/lib/profile";
+import { ProfileContext, useProfile, type CurrentProfile } from "@/lib/profile";
+import { isRequestInitiatorRole } from "@/lib/permissions";
 import { AUTH_BYPASS, BYPASS_PROFILE, BYPASS_USER_ID } from "@/lib/auth-bypass";
 import { BrandMark } from "@/components/BrandMark";
 import { NotificationsBell } from "@/components/notifications/NotificationsBell";
@@ -264,6 +265,12 @@ function ObjectSubnav({
   collapsed: boolean;
   onNavigate?: (() => void) | undefined;
 }) {
+  const me = useProfile();
+  const stagesLabel =
+    isRequestInitiatorRole(me) && !me.is_admin ? "Стол" : "Этапы";
+  const tabLabel = (tab: ObjectTab, fallback: string) =>
+    tab === "stages" ? stagesLabel : fallback;
+
   if (collapsed) {
     return (
       <div className="my-1 flex flex-col items-center gap-0.5 py-1">
@@ -271,7 +278,8 @@ function ObjectSubnav({
           const subActive = onStage ? sub.tab === "stages" : activeTab === sub.tab;
           const badgeKey = objectTabBadge(sub);
           const subBadge = badgeKey ? badges[badgeKey] : 0;
-          const tip = subBadge > 0 ? `${sub.label} · ${subBadge}` : `${sub.label} объекта`;
+          const label = tabLabel(sub.tab, sub.label);
+          const tip = subBadge > 0 ? `${label} · ${subBadge}` : `${label} объекта`;
           return (
             <Link
               key={sub.tab}
@@ -322,6 +330,7 @@ function ObjectSubnav({
           const badgeKey = objectTabBadge(sub);
           const subBadge = badgeKey ? badges[badgeKey] : 0;
           const last = i === OBJECT_TABS.length - 1;
+          const label = tabLabel(sub.tab, sub.label);
           return (
             <li key={sub.tab} className="relative pl-3">
               {/* вертикаль: у последнего — только до середины (└) */}
@@ -342,7 +351,7 @@ function ObjectSubnav({
                 params={{ id: objectId }}
                 search={{ tab: sub.tab }}
                 onClick={onNavigate}
-                title={sub.label}
+                title={label}
                 className={cn(
                   "relative flex h-7 items-center gap-2 rounded-md px-1.5 text-[12.5px] transition-colors",
                   subActive
@@ -353,7 +362,7 @@ function ObjectSubnav({
                 <sub.icon
                   className={cn("size-3.5 shrink-0", subActive ? "text-primary" : "opacity-65")}
                 />
-                <span className="min-w-0 flex-1 truncate">{sub.label}</span>
+                <span className="min-w-0 flex-1 truncate">{label}</span>
                 {subBadge > 0 ? (
                   <span
                     className={cn(

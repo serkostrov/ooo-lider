@@ -1,7 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Field } from "@/components/directories/common";
 import type { RequestField } from "@/components/directories/request-types/data";
+import {
+  hasTechnadzorWorkSelect,
+  isTechnadzorFieldVisible,
+  technadzorRequiredLabels,
+} from "@/lib/request-work-type-fields";
 import { fieldLabelClass, fieldStackClass, panelClass } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { FieldInput, isEmptyValue, isValidEmail, looksLikeEmailField } from "../FieldInput";
@@ -66,7 +71,7 @@ export const RequestFieldsBlock = forwardRef<
   },
   ref,
 ) {
-  const editable = fields.filter((f) => f.field_type !== "file");
+  const editableAll = fields.filter((f) => f.field_type !== "file");
   const initial = valuesMap(values, fields);
   const [draft, setDraft] = useState<Record<string, unknown>>(initial);
   const draftRef = useRef(draft);
@@ -76,9 +81,23 @@ export const RequestFieldsBlock = forwardRef<
   const initialRef = useRef(savedMap);
   initialRef.current = savedMap;
 
+  const workTypeField = useMemo(
+    () => (hasTechnadzorWorkSelect(editableAll) ? editableAll.find((f) => f.label === "Виды работ") : undefined),
+    [editableAll],
+  );
+  const workTypeValue = workTypeField ? draft[workTypeField.id] : undefined;
+  const editable = useMemo(() => {
+    if (!workTypeField) return editableAll;
+    return editableAll.filter((f) => isTechnadzorFieldVisible(f.label, workTypeValue));
+  }, [editableAll, workTypeField, workTypeValue]);
+  const softRequiredLabels = useMemo(
+    () => new Set(workTypeField ? technadzorRequiredLabels(workTypeValue) : []),
+    [workTypeField, workTypeValue],
+  );
+
   const isDirty = () =>
     !readOnly &&
-    editable.some(
+    editableAll.some(
       (f) =>
         JSON.stringify(draftRef.current[f.id] ?? null) !==
         JSON.stringify(initialRef.current[f.id] ?? null),
@@ -99,13 +118,13 @@ export const RequestFieldsBlock = forwardRef<
   useImperativeHandle(ref, () => ({
     dirty: isDirty,
     reset: () => setDraft({ ...initialRef.current }),
-    hasField: (fieldId) => editable.some((f) => f.id === fieldId),
+    hasField: (fieldId) => editableAll.some((f) => f.id === fieldId),
     getValue: (fieldId) => draftRef.current[fieldId],
     save: async () => {
       if (readOnly || !isDirty()) return true;
       const cur = draftRef.current;
       const base = initialRef.current;
-      for (const f of editable) {
+      for (const f of editableAll) {
         if (!looksLikeEmailField(f)) continue;
         const raw = cur[f.id];
         if (isEmptyValue(raw)) continue;
@@ -114,7 +133,7 @@ export const RequestFieldsBlock = forwardRef<
           throw new Error(`Некорректный email в поле «${label}»`);
         }
       }
-      const p_values = editable
+      const p_values = editableAll
         .filter((f) => JSON.stringify(cur[f.id] ?? null) !== JSON.stringify(base[f.id] ?? null))
         .map((f) => ({ field_id: f.id, value: cur[f.id] ?? null }));
       if (p_values.length === 0) return true;
@@ -131,17 +150,25 @@ export const RequestFieldsBlock = forwardRef<
     },
   }));
 
-  if (editable.length === 0 && orphanValues.length === 0) return null;
+  if (editableAll.length === 0 && orphanValues.length === 0) return null;
 
   const labelOf = (f: RequestField) => values.find((v) => v.field_id === f.id)?.label ?? f.label;
-  const isReq = (f: RequestField) =>
-    requiredFieldIds ? requiredFieldIds.has(f.id) : f.is_required;
+  const isReq = (f: RequestField) => {
+    if (workTypeField && !isTechnadzorFieldVisible(f.label, workTypeValue)) return false;
+    if (softRequiredLabels.has(f.label)) return true;
+    return requiredFieldIds ? requiredFieldIds.has(f.id) : f.is_required;
+  };
 
   return (
     <section className={cn(panelClass, "p-5 sm:p-6")}>
       <header className="mb-5">
         <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
+        {workTypeField && !readOnly && !workTypeValue ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Сначала выберите «Виды работ» — появятся поля подвида (диаметр, давление, пикеты…).
+          </p>
+        ) : null}
       </header>
 
       {!readOnly ? (
