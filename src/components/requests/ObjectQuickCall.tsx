@@ -147,15 +147,15 @@ export function ObjectRequestTypeButtons({
                   title={allowCreate ? `Новая заявка: ${t.name}` : t.name}
                   onClick={() => allowCreate && openCreate(t.id)}
                   className={cn(
-                    "relative flex min-h-9 w-full items-center rounded-md px-2.5 py-2 text-left text-sm font-medium transition-colors",
+                    "relative flex min-h-9 w-full items-center rounded-md border px-2.5 py-2 text-left text-sm font-medium transition-colors",
                     allowCreate
-                      ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                      : "border border-border bg-card text-muted-foreground",
+                      ? "border-border bg-card text-foreground hover:bg-muted/60"
+                      : "border-border bg-card text-muted-foreground",
                   )}
                 >
                   <span className="block line-clamp-2 pr-6 leading-snug">{t.name}</span>
                   {count > 0 ? (
-                    <span className="absolute right-1.5 top-1/2 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sm bg-background/90 text-[10px] font-bold leading-none tabular-nums text-foreground">
+                    <span className="absolute right-1.5 top-1/2 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sm bg-danger text-[10px] font-bold leading-none tabular-nums text-danger-foreground">
                       {count > 9 ? "9+" : count}
                     </span>
                   ) : null}
