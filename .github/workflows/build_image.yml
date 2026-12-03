@@ -5,6 +5,23 @@ on:
     branches: [main]
   push:
     branches: [main]
+    paths:
+      - .github/workflows/build_image.yml
+      - .github/scripts/smoke-docker.sh
+      - .dockerignore
+      - Dockerfile
+      - compose.prod.yaml
+      - docker/**
+      - package.json
+      - package-lock.json
+      - index.html
+      - tsconfig.json
+      - vite.config.ts
+      - playwright.config.ts
+      - eslint.config.js
+      - src/**
+      - public/**
+      - e2e/**
   workflow_dispatch:
 
 permissions:

@@ -1,5 +1,5 @@
+# В контекст сборки входят только файлы фронтенда и конфигурация Nginx.
 **
-!Dockerfile
 !package.json
 !package-lock.json
 !index.html
@@ -9,12 +9,27 @@
 !eslint.config.js
 !src/
 !src/**
-!public/
-!public/**
 !e2e/
 !e2e/**
-!docker/
 !docker/nginx.conf
 !docker/validate-build-config.mjs
 
+# Vite копирует public/ в dist целиком. Новый публичный файл добавляйте сюда.
+!public/favicon.svg
+!public/templates/technadzor.xlsx
+!public/templates/letterhead/page-bg.png
+!public/templates/letterhead/stamp-or-sign1.png
+!public/templates/letterhead/stamp-or-sign2.png
+
+# Эти правила действуют и внутри разрешённых каталогов.
 **/.env*
+**/.git
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/blob-report
+**/*.local
+**/*.log
+**/.DS_Store
