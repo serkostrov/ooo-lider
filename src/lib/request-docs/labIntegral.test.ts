@@ -25,4 +25,26 @@ describe("buildLabIntegralFillInput", () => {
     expect(labIntegralPreviewRows(input).some((r) => r.label.startsWith("7."))).toBe(true);
     expect(labIntegralPreviewRows(input).some((r) => r.label.startsWith("10."))).toBe(true);
   });
+
+  it("собирает типоразмер из полей по подвиду", () => {
+    const input = buildLabIntegralFillInput({
+      requestNumber: 49,
+      callDate: "2026-07-01",
+      values: [
+        { label: "Время вызова", value: "10:00" },
+        { label: "Метод контроля", value: "Радиографический" },
+        { label: "Условия / виды работ", value: "просвет стыков" },
+        { label: "Диаметр трубы + толщина стенки", value: "110×10" },
+        { label: "Количество стыков", value: 4 },
+        { label: "Давление", value: "0.25" },
+        { label: "Ответственный за производство работ", value: "Даур 8-926-677-01-80" },
+      ],
+      fields: [],
+      objectCtx: { name: "Объект А", address: "Сиреневый бульвар" },
+    });
+    expect(input.specimens).toContain("Диаметр: 110×10");
+    expect(input.specimens).toContain("Стыков: 4");
+    expect(input.specimens).toContain("Давление: 0.25");
+    expect(input.conditions).toBe("просвет стыков");
+  });
 });

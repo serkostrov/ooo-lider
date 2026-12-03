@@ -14,7 +14,12 @@ import {
 import { formatDate } from "@/lib/format";
 import { mskToday } from "@/lib/dates";
 import { formatLongRuDate, parseLetterDateYmd } from "./labMosgaz";
-import { normalizeCallTime, valueOrDefault } from "./technadzor";
+import {
+  composeWorkParamsLine,
+  mergeWithWorkParams,
+  normalizeCallTime,
+  valueOrDefault,
+} from "./technadzor";
 import {
   buildDirectorTable,
   buildLetterheadHeader,
@@ -137,12 +142,19 @@ export function buildLabIntegralFillInput(args: {
   const outRaw = valueOrDefault(args.values, args.fields, "Исх. №");
   const letterDateRaw = valueOrDefault(args.values, args.fields, "Дата исходящего");
   const performerRaw = valueOrDefault(args.values, args.fields, "Исполнитель");
+  const workParams = composeWorkParamsLine(args.values, args.fields);
 
-  const specimensFull = [specimens.trim(), pickets.trim()].filter(Boolean).join("\n") || pickets.trim();
+  // Excel: диаметр / стыки / давление / пикеты / толщина — в строку «типоразмер»
+  const specimensFull = mergeWithWorkParams(
+    [specimens.trim(), pickets.trim()].filter(Boolean).join("\n"),
+    workParams,
+  );
 
   if (!callTime.trim()) throw new Error("Укажите «Время вызова»");
   if (!method.trim()) throw new Error("Укажите «Метод контроля»");
-  if (!specimensFull.trim()) throw new Error("Укажите пикеты или типоразмер");
+  if (!specimensFull.trim()) {
+    throw new Error("Укажите параметры работ (диаметр, пикеты, стыки и т.п.)");
+  }
   if (!responsible.trim()) throw new Error("Укажите ответственного за производство работ");
 
   const projectReg =

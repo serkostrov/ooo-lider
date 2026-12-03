@@ -42,8 +42,14 @@ export function fieldValueByLabel(
 ): string {
   const row = values.find((v) => v.label.trim().toLowerCase() === label.trim().toLowerCase());
   if (!row || row.value == null) return "";
-  if (typeof row.value === "string") return row.value;
-  if (typeof row.value === "number" || typeof row.value === "boolean") return String(row.value);
+  if (typeof row.value === "boolean") return row.value ? "да" : "";
+  if (typeof row.value === "string") {
+    const s = row.value.trim();
+    if (s === "true") return "да";
+    if (s === "false") return "";
+    return row.value;
+  }
+  if (typeof row.value === "number") return String(row.value);
   return "";
 }
 
@@ -136,6 +142,55 @@ export function valueOrDefault(
   return "";
 }
 
+/**
+ * Параметры, которые появляются по подвиду работ (Excel).
+ * Собираем в одну строку для бланка / примечания / «типоразмер».
+ */
+const WORK_PARAM_FIELDS: { label: string; short: string }[] = [
+  { label: "Диаметр трубы + толщина стенки", short: "Диаметр" },
+  { label: "Диаметр", short: "Диаметр" },
+  { label: "Толщина (L)", short: "Толщина (L)" },
+  { label: "Количество стыков", short: "Стыков" },
+  { label: "Номера стыков", short: "Стыки" },
+  { label: "Давление", short: "Давление" },
+  { label: "Пикеты (от – до)", short: "Пикеты" },
+  { label: "Пикеты (от-до)", short: "Пикеты" },
+  { label: "Длина, м", short: "Длина" },
+  { label: "Котлованы", short: "Котлованы" },
+  { label: "Р ≤ 0,005 МПа (Г1)", short: "Р ≤ 0,005 МПа" },
+];
+
+export function composeWorkParamsLine(
+  values: { label: string; value: unknown }[],
+  fields: { label: string; default_value: unknown }[] = [],
+): string {
+  const parts: string[] = [];
+  const seenShort = new Set<string>();
+  for (const { label, short } of WORK_PARAM_FIELDS) {
+    if (seenShort.has(short)) continue;
+    const v = valueOrDefault(values, fields, label).trim();
+    if (!v) continue;
+    seenShort.add(short);
+    // чекбокс: только название («Р ≤ 0,005 МПа»), без «: да/true»
+    if (v.toLowerCase() === "да") {
+      parts.push(short);
+      continue;
+    }
+    parts.push(`${short}: ${v}`);
+  }
+  return parts.join("; ");
+}
+
+/** Склеить базовый текст и параметры подвида без дублей. */
+export function mergeWithWorkParams(base: string, params: string): string {
+  const b = base.trim();
+  const p = params.trim();
+  if (!p) return b;
+  if (!b) return p;
+  if (b.includes(p)) return b;
+  return `${b}\n${p}`;
+}
+
 export type TechnadzorObjectCtx = {
   address: string;
   projectNumber: string;
@@ -155,7 +210,11 @@ export function buildTechnadzorFillInput(args: {
   const callTime = valueOrDefault(args.values, args.fields, "Время вызова");
   const workTypes = valueOrDefault(args.values, args.fields, "Виды работ");
   const responsible = valueOrDefault(args.values, args.fields, "Ответственный за производство работ");
-  const note = valueOrDefault(args.values, args.fields, "Примечание");
+  const noteRaw = valueOrDefault(args.values, args.fields, "Примечание");
+  const params = composeWorkParamsLine(args.values, args.fields);
+  // Официальный Excel Мосгаза: колонки A–K фиксированы, отдельных под диаметр нет.
+  // Параметры подвида → только в «Примечание»; «Виды работ» — выбранный подвид.
+  const note = mergeWithWorkParams(noteRaw, params);
 
   if (!callTime.trim()) throw new Error("Укажите «Время вызова» в заявке");
   if (!workTypes.trim()) throw new Error("Укажите «Виды работ»");

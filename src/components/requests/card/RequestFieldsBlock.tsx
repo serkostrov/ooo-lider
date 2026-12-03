@@ -2,11 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { supabase } from "@/integrations/supabase/client";
 import { Field } from "@/components/directories/common";
 import type { RequestField } from "@/components/directories/request-types/data";
-import {
-  hasTechnadzorWorkSelect,
-  isTechnadzorFieldVisible,
-  technadzorRequiredLabels,
-} from "@/lib/request-work-type-fields";
+import { isFieldRequiredNow, isFieldVisible } from "@/lib/request-field-visibility";
 import { fieldLabelClass, fieldStackClass, panelClass } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { FieldInput, isEmptyValue, isValidEmail, looksLikeEmailField } from "../FieldInput";
@@ -81,18 +77,36 @@ export const RequestFieldsBlock = forwardRef<
   const initialRef = useRef(savedMap);
   initialRef.current = savedMap;
 
-  const workTypeField = useMemo(
-    () => (hasTechnadzorWorkSelect(editableAll) ? editableAll.find((f) => f.label === "Виды работ") : undefined),
-    [editableAll],
-  );
-  const workTypeValue = workTypeField ? draft[workTypeField.id] : undefined;
-  const editable = useMemo(() => {
-    if (!workTypeField) return editableAll;
-    return editableAll.filter((f) => isTechnadzorFieldVisible(f.label, workTypeValue));
-  }, [editableAll, workTypeField, workTypeValue]);
-  const softRequiredLabels = useMemo(
-    () => new Set(workTypeField ? technadzorRequiredLabels(workTypeValue) : []),
-    [workTypeField, workTypeValue],
+  /** Поля с visible_when — в отдельной зоне; остальные до/после неё по порядку. */
+  const { before, conditional, after, controllerLabel } = useMemo(() => {
+    const beforeFields: RequestField[] = [];
+    const condFields: RequestField[] = [];
+    const afterFields: RequestField[] = [];
+    let seenCond = false;
+    let ctrlLabel: string | null = null;
+    for (const f of editableAll) {
+      if (f.visible_when) {
+        seenCond = true;
+        condFields.push(f);
+        if (!ctrlLabel) {
+          ctrlLabel = editableAll.find((x) => x.id === f.visible_when!.field_id)?.label ?? null;
+        }
+        continue;
+      }
+      if (!seenCond) beforeFields.push(f);
+      else afterFields.push(f);
+    }
+    return {
+      before: beforeFields.filter((f) => isFieldVisible(f, draft)),
+      conditional: condFields,
+      after: afterFields.filter((f) => isFieldVisible(f, draft)),
+      controllerLabel: ctrlLabel,
+    };
+  }, [editableAll, draft]);
+
+  const visibleConditional = useMemo(
+    () => conditional.filter((f) => isFieldVisible(f, draft)),
+    [conditional, draft],
   );
 
   const isDirty = () =>
@@ -153,69 +167,90 @@ export const RequestFieldsBlock = forwardRef<
   if (editableAll.length === 0 && orphanValues.length === 0) return null;
 
   const labelOf = (f: RequestField) => values.find((v) => v.field_id === f.id)?.label ?? f.label;
-  const isReq = (f: RequestField) => {
-    if (workTypeField && !isTechnadzorFieldVisible(f.label, workTypeValue)) return false;
-    if (softRequiredLabels.has(f.label)) return true;
-    return requiredFieldIds ? requiredFieldIds.has(f.id) : f.is_required;
+  const isReq = (f: RequestField) => isFieldRequiredNow(f, draft, requiredFieldIds);
+
+  const onFieldChange = (fieldId: string, v: unknown) => {
+    const next = { ...draftRef.current, [fieldId]: v };
+    draftRef.current = next;
+    setDraft(next);
+    onDraftChange?.();
   };
+
+  const renderEditGrid = (list: RequestField[]) =>
+    list.length === 0 ? null : (
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+        {list.map((f) => (
+          <div key={f.id} className={colSpan(f.field_type)}>
+            <Field label={labelOf(f)} required={isReq(f)}>
+              <FieldInput field={f} value={draft[f.id]} onChange={(v) => onFieldChange(f.id, v)} />
+            </Field>
+          </div>
+        ))}
+      </div>
+    );
+
+  const renderReadGrid = (list: RequestField[]) =>
+    list.length === 0 ? null : (
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+        {list.map((f) => {
+          const v = initial[f.id];
+          const empty = isEmptyValue(v);
+          const req = isReq(f);
+          return (
+            <div key={f.id} className={cn(fieldStackClass, colSpan(f.field_type))}>
+              <dt className={fieldLabelClass}>
+                {labelOf(f)}
+                {req && <span className="text-destructive"> *</span>}
+              </dt>
+              <dd className="whitespace-pre-line text-sm">
+                {empty ? (
+                  <span className={req ? "text-warning" : "text-muted-foreground"}>
+                    {req ? "Не заполнено" : "—"}
+                  </span>
+                ) : (
+                  formatValue(f.field_type, v)
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+
+  const conditionalZone =
+    conditional.length === 0 ? null : (
+      <div
+        className={cn(
+          "rounded-lg border border-dashed border-border/80 bg-muted/20 p-4 sm:p-5",
+          visibleConditional.length === 0 && "flex min-h-[7.5rem] items-center justify-center",
+        )}
+      >
+        {visibleConditional.length === 0 ? (
+          <p className="max-w-md text-center text-sm text-muted-foreground">
+            {controllerLabel
+              ? `Для появления дополнительных полей выберите «${controllerLabel}»`
+              : "Для появления дополнительных полей заполните условие выше"}
+          </p>
+        ) : readOnly ? (
+          renderReadGrid(visibleConditional)
+        ) : (
+          renderEditGrid(visibleConditional)
+        )}
+      </div>
+    );
 
   return (
     <section className={cn(panelClass, "p-5 sm:p-6")}>
       <header className="mb-5">
         <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
-        {workTypeField && !readOnly && !workTypeValue ? (
-          <p className="mt-1 text-sm text-muted-foreground">
-            Сначала выберите «Виды работ» — появятся поля подвида (диаметр, давление, пикеты…).
-          </p>
-        ) : null}
       </header>
 
-      {!readOnly ? (
-        <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
-          {editable.map((f) => (
-            <div key={f.id} className={colSpan(f.field_type)}>
-              <Field label={labelOf(f)} required={isReq(f)}>
-                <FieldInput
-                  field={f}
-                  value={draft[f.id]}
-                  onChange={(v) => {
-                    const next = { ...draftRef.current, [f.id]: v };
-                    draftRef.current = next;
-                    setDraft(next);
-                    onDraftChange?.();
-                  }}
-                />
-              </Field>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-          {editable.map((f) => {
-            const v = initial[f.id];
-            const empty = isEmptyValue(v);
-            const req = isReq(f);
-            return (
-              <div key={f.id} className={cn(fieldStackClass, colSpan(f.field_type))}>
-                <dt className={fieldLabelClass}>
-                  {labelOf(f)}
-                  {req && <span className="text-destructive"> *</span>}
-                </dt>
-                <dd className="whitespace-pre-line text-sm">
-                  {empty ? (
-                    <span className={req ? "text-warning" : "text-muted-foreground"}>
-                      {req ? "Не заполнено" : "—"}
-                    </span>
-                  ) : (
-                    formatValue(f.field_type, v)
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      )}
+      <div className="space-y-5">
+        {readOnly ? renderReadGrid(before) : renderEditGrid(before)}
+        {conditionalZone}
+        {readOnly ? renderReadGrid(after) : renderEditGrid(after)}
+      </div>
 
       {orphanValues.length > 0 && (
         <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-2 xl:grid-cols-3">

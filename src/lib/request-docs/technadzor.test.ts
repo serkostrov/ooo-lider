@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTechnadzorFillInput,
+  composeWorkParamsLine,
   fieldValueByLabel,
   formatCallDateTime,
   normalizeCallTime,
@@ -71,5 +72,46 @@ describe("buildTechnadzorFillInput / preview", () => {
         objectCtx,
       }),
     ).toThrow(/Время вызова/);
+  });
+
+  it("пишет параметры подвида в примечание, виды работ не портит", () => {
+    const input = buildTechnadzorFillInput({
+      callDate: "2026-11-28",
+      values: [
+        { label: "Время вызова", value: "10:50" },
+        { label: "Виды работ", value: "продувка" },
+        { label: "Ответственный за производство работ", value: "Балаев" },
+        { label: "Диаметр трубы + толщина стенки", value: "110×10" },
+        { label: "Давление", value: "0.3" },
+        { label: "Пикеты (от – до)", value: "ПК0–ПК2" },
+        { label: "Р ≤ 0,005 МПа (Г1)", value: true },
+      ],
+      fields: [],
+      objectCtx,
+    });
+    expect(input.workTypes).toBe("продувка");
+    expect(input.note).toContain("Диаметр: 110×10");
+    expect(input.note).toContain("Давление: 0.3");
+    expect(input.note).toContain("Пикеты: ПК0–ПК2");
+    expect(input.note).toContain("Р ≤ 0,005 МПа");
+    expect(input.note).not.toMatch(/\btrue\b/i);
+  });
+});
+
+describe("composeWorkParamsLine", () => {
+  it("собирает только заполненные параметры", () => {
+    expect(
+      composeWorkParamsLine([
+        { label: "Диаметр трубы + толщина стенки", value: "160×8" },
+        { label: "Давление", value: "" },
+        { label: "Количество стыков", value: 3 },
+      ]),
+    ).toBe("Диаметр: 160×8; Стыков: 3");
+  });
+
+  it("чекбокс пишет меткой без true", () => {
+    expect(
+      composeWorkParamsLine([{ label: "Р ≤ 0,005 МПа (Г1)", value: true }]),
+    ).toBe("Р ≤ 0,005 МПа");
   });
 });

@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { parseVisibleWhen, type FieldVisibleWhen } from "@/lib/request-field-visibility";
 import { looksLikeEmailField } from "@/lib/validation";
 import { FIELD_TYPES as FIELD_TYPES_SRC, FILLED_BY as FILLED_BY_SRC } from "../rules";
+
+export type { FieldVisibleWhen };
 
 export const REQUEST_TYPES_KEY = ["dir-request-types"] as const;
 
@@ -36,6 +39,8 @@ export type RequestField = {
   sort: number;
   is_active: boolean;
   default_value: unknown;
+  /** Показывать только если другое поле ∈ values. */
+  visible_when: FieldVisibleWhen | null;
 };
 
 export const FIELD_TYPES: { v: FieldType; label: string }[] = [...FIELD_TYPES_SRC];
@@ -69,7 +74,7 @@ export function useRequestFields(typeId?: string) {
       let q = supabase
         .from("request_type_fields")
         .select(
-          "id, request_type_id, label, field_type, options, is_required, filled_by, sort, is_active, default_value",
+          "id, request_type_id, label, field_type, options, is_required, filled_by, sort, is_active, default_value, visible_when",
         )
         .is("deleted_at", null)
         .order("sort");
@@ -88,6 +93,7 @@ export function useRequestFields(typeId?: string) {
           ...f,
           options: Array.isArray(f.options) ? (f.options as unknown[]).map(String) : [],
           default_value: f.default_value ?? null,
+          visible_when: parseVisibleWhen(f.visible_when),
         } as RequestField;
         // Email вида → дефолт поля «Адрес отправки» в заявке, если у поля нет своего default.
         if (

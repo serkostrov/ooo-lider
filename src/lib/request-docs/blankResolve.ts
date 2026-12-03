@@ -6,7 +6,12 @@ import type {
   FieldSourceKind,
   TableRowConfig,
 } from "@/components/directories/blank-constructor/types";
-import { formatCallDateTime, valueOrDefault } from "./technadzor";
+import {
+  composeWorkParamsLine,
+  formatCallDateTime,
+  mergeWithWorkParams,
+  valueOrDefault,
+} from "./technadzor";
 import {
   LAB_INTEGRAL_BUILDER,
   LAB_INTEGRAL_DEFAULT_CONDITIONS,
@@ -68,7 +73,11 @@ export function buildDocValueMap(args: {
   const conditions = conditionsRaw.trim() || (isJointClearance ? LAB_INTEGRAL_DEFAULT_CONDITIONS : "");
   const specimens = fieldVal(v, f, "Типоразмер и пикеты");
   const pickets = fieldVal(v, f, "Пикеты (от – до)");
-  const specimensFull = [specimens.trim(), pickets.trim()].filter(Boolean).join("\n") || pickets.trim();
+  const workParams = composeWorkParamsLine(v, f);
+  const specimensFull = mergeWithWorkParams(
+    [specimens.trim(), pickets.trim()].filter(Boolean).join("\n"),
+    workParams,
+  );
   const projectRegField = fieldVal(v, f, "Номер и дата регистрации проекта в УТН");
   const projectReg =
     projectRegField.trim() || formatProjectReg(args.object.utnNumber, args.object.utnDate);
@@ -79,6 +88,8 @@ export function buildDocValueMap(args: {
   const callKind = fieldVal(v, f, "Вид вызова").trim() || "КГС";
   const addressExact = fieldVal(v, f, "Точный адрес для вызова") || args.object.address;
   const outRaw = fieldVal(v, f, "Исх. №");
+  const workTypes = fieldVal(v, f, "Виды работ");
+  const note = mergeWithWorkParams(fieldVal(v, f, "Примечание"), workParams);
 
   const map: DocValueMap = {
     "Дата вызова": args.callDate ? formatDate(args.callDate) : "",
@@ -92,13 +103,14 @@ export function buildDocValueMap(args: {
     "Метод контроля": method,
     "Нормы контроля": norms,
     "Условия / виды работ": conditions,
-    "Виды работ": fieldVal(v, f, "Виды работ"),
+    "Виды работ": workTypes,
     "Пикеты (от – до)": pickets,
     "Пикеты (от–до)": pickets,
     "Типоразмер и пикеты": specimensFull,
+    "Параметры работ": workParams,
     "Ответственный за производство работ": fieldVal(v, f, "Ответственный за производство работ"),
     "Ответственный на объекте": fieldVal(v, f, "Ответственный на объекте"),
-    "Примечание": fieldVal(v, f, "Примечание"),
+    "Примечание": note,
     "Коммуникация и объём": fieldVal(v, f, "Коммуникация и объём"),
     "Точный адрес для вызова": addressExact,
     "Вид вызова": callKind,

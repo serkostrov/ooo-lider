@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +20,8 @@ import {
 } from "@/components/director/data";
 import { contractDaysLeftValue, contractTone } from "@/components/objects/data";
 import { formatDate } from "@/lib/format";
+
+const OBJECT_OVERDUE_PREVIEW = 5;
 
 type StatCard = {
   label: string;
@@ -49,6 +51,7 @@ export function DirectorObjectFocus({
 }) {
   const navigate = useNavigate();
   const list = objects ?? [];
+  const [overdueExpanded, setOverdueExpanded] = useState(false);
 
   const objectId = useMemo(() => {
     if (selectedObjectId && list.some((o) => o.id === selectedObjectId)) {
@@ -67,6 +70,10 @@ export function DirectorObjectFocus({
     });
   }, [list.length, objectId, selectedObjectId, navigate]);
 
+  useEffect(() => {
+    setOverdueExpanded(false);
+  }, [objectId]);
+
   const setObjectId = (id: string) => {
     void navigate({
       to: "/director",
@@ -81,9 +88,13 @@ export function DirectorObjectFocus({
     if (!problems || !objectId) return [];
     return [...problems.stagesOverdue, ...problems.requestsOverdue]
       .filter((i) => i.objectId === objectId)
-      .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
-      .slice(0, 10);
+      .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
   }, [problems, objectId]);
+
+  const visibleOverdue = overdueExpanded
+    ? objectOverdue
+    : objectOverdue.slice(0, OBJECT_OVERDUE_PREVIEW);
+  const hasMoreOverdue = objectOverdue.length > OBJECT_OVERDUE_PREVIEW;
 
   const endTone = contractTone(selected?.contractDaysLeft);
   const cards: StatCard[] = selected
@@ -228,39 +239,54 @@ export function DirectorObjectFocus({
                     Нет просроченных этапов и заявок
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
-                    {objectOverdue.map((item) => (
-                      <li
-                        key={item.key}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                  <div className="space-y-2">
+                    <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
+                      {visibleOverdue.map((item) => (
+                        <li
+                          key={item.key}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{item.title}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {item.kind === "stage" ? "этап" : "заявка"}
+                              {item.responsible ? ` · ${item.responsible}` : ""}
+                              {item.dueDate ? ` · срок ${formatDue(item.dueDate)}` : ""}
+                            </p>
+                          </div>
+                          <Button variant="outline" size="sm" className="h-8 shrink-0" asChild>
+                            <Link
+                              to={
+                                item.kind === "stage"
+                                  ? "/objects/$id/stages/$stageId"
+                                  : "/requests/$requestId"
+                              }
+                              params={
+                                item.kind === "stage"
+                                  ? { id: item.objectId, stageId: item.id }
+                                  : { requestId: item.id }
+                              }
+                            >
+                              Открыть
+                            </Link>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                    {hasMoreOverdue ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-full text-muted-foreground"
+                        onClick={() => setOverdueExpanded((v) => !v)}
                       >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {item.kind === "stage" ? "этап" : "заявка"}
-                            {item.responsible ? ` · ${item.responsible}` : ""}
-                            {item.dueDate ? ` · срок ${formatDue(item.dueDate)}` : ""}
-                          </p>
-                        </div>
-                        <Button variant="outline" size="sm" className="h-8 shrink-0" asChild>
-                          <Link
-                            to={
-                              item.kind === "stage"
-                                ? "/objects/$id/stages/$stageId"
-                                : "/requests/$requestId"
-                            }
-                            params={
-                              item.kind === "stage"
-                                ? { id: item.objectId, stageId: item.id }
-                                : { requestId: item.id }
-                            }
-                          >
-                            Открыть
-                          </Link>
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
+                        {overdueExpanded
+                          ? "Свернуть"
+                          : `Показать все (${objectOverdue.length})`}
+                      </Button>
+                    ) : null}
+                  </div>
                 )}
               </div>
             </>

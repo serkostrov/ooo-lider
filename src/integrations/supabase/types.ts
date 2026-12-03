@@ -1326,6 +1326,7 @@ export type Database = {
           options: Json
           request_type_id: string
           sort: number
+          visible_when: Json | null
         }
         Insert: {
           default_value?: Json | null
@@ -1339,6 +1340,7 @@ export type Database = {
           options?: Json
           request_type_id: string
           sort?: number
+          visible_when?: Json | null
         }
         Update: {
           default_value?: Json | null
@@ -1352,6 +1354,7 @@ export type Database = {
           options?: Json
           request_type_id?: string
           sort?: number
+          visible_when?: Json | null
         }
         Relationships: [
           {

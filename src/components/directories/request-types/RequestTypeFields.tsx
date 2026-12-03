@@ -26,7 +26,9 @@ import { DirectoryTableSkeleton } from "../DirectorySkeleton";
 import { SortableTableBody, SortableTableRow } from "../SortableTableRows";
 import { ReorderModeButton } from "../ReorderModeButton";
 import { parseFieldOptions, validateRequestField } from "../rules";
+import { parseVisibleWhen } from "@/lib/request-field-visibility";
 import { FIELD_TYPES, FILLED_BY, useRequestFields, type FieldType, type RequestField } from "./data";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Draft = {
   label: string;
@@ -36,7 +38,13 @@ type Draft = {
   is_active: boolean;
   options: string;
   default_value: string;
+  /** Пусто = всегда показывать. */
+  when_field_id: string;
+  when_values: string[];
+  when_required: boolean;
 };
+
+const NONE = "__none";
 
 const emptyDraft = (): Draft => ({
   label: "",
@@ -46,6 +54,9 @@ const emptyDraft = (): Draft => ({
   is_active: true,
   options: "",
   default_value: "",
+  when_field_id: "",
+  when_values: [],
+  when_required: false,
 });
 
 function defaultToText(v: unknown): string {
@@ -58,12 +69,22 @@ function defaultToText(v: unknown): string {
 const typeLabel = (v: string) => FIELD_TYPES.find((t) => t.v === v)?.label ?? v;
 const filledLabel = (v: string) => FILLED_BY.find((t) => t.v === v)?.label ?? v;
 
+function whenSummary(field: RequestField, all: RequestField[]): string {
+  const when = field.visible_when;
+  if (!when) return "—";
+  const ctrl = all.find((f) => f.id === when.field_id)?.label ?? "поле";
+  const vals = when.values.length <= 2 ? when.values.join(", ") : `${when.values.slice(0, 2).join(", ")}…`;
+  const req = when.required ? " · обяз." : "";
+  return `${ctrl}: ${vals}${req}`;
+}
+
 export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOnly: boolean }) {
   const qc = useQueryClient();
   const key = ["dir-request-fields", typeId];
   const { data: fields = [], isLoading } = useRequestFields(typeId);
   const [editing, setEditing] = useState<RequestField | "new" | null>(null);
   const [reordering, setReordering] = useState(false);
+  const colCount = readOnly || !reordering ? 7 : 8;
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: key });
@@ -120,6 +141,7 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
               <TableHead>Подпись</TableHead>
               <TableHead>Тип</TableHead>
               <TableHead>Кто заполняет</TableHead>
+              <TableHead className="min-w-[12rem]">Условие показа</TableHead>
               <TableHead className="w-24 text-center">Обяз.</TableHead>
               <TableHead className="w-24 text-center">Активно</TableHead>
               {!readOnly && reordering && <TableHead className={REORDER_ACTIONS_W} />}
@@ -131,9 +153,9 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
             onReorder={applyOrder}
           >
             {isLoading ? (
-              <DirectoryTableSkeleton cols={6} withActions={!readOnly && reordering} />
+              <DirectoryTableSkeleton cols={colCount} withActions={!readOnly && reordering} />
             ) : fields.length === 0 ? (
-              <EmptyRow cols={readOnly || !reordering ? 6 : 7} />
+              <EmptyRow cols={colCount} />
             ) : (
               fields.map((f, i) => (
                 <SortableTableRow
@@ -147,7 +169,15 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
                   <TableCell className="font-medium">{f.label}</TableCell>
                   <TableCell>{typeLabel(f.field_type)}</TableCell>
                   <TableCell>{filledLabel(f.filled_by)}</TableCell>
-                  <TableCell className="text-center">{f.is_required ? "Да" : "—"}</TableCell>
+                  <TableCell
+                    className="max-w-[16rem] truncate text-muted-foreground"
+                    title={whenSummary(f, fields)}
+                  >
+                    {whenSummary(f, fields)}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {f.is_required || f.visible_when?.required ? "Да" : "—"}
+                  </TableCell>
                   <TableCell className="text-center">{f.is_active ? "Да" : "Нет"}</TableCell>
                 </SortableTableRow>
               ))
@@ -166,6 +196,7 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
             key={editing === "new" ? "new" : editing.id}
             typeId={typeId}
             field={editing === "new" ? null : editing}
+            siblings={fields}
             nextSort={Math.max(0, ...fields.map((f) => f.sort)) + 1}
             onClose={() => setEditing(null)}
             onSaved={refresh}
@@ -179,31 +210,42 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
 function FieldForm({
   typeId,
   field,
+  siblings,
   nextSort,
   onClose,
   onSaved,
 }: {
   typeId: string;
   field: RequestField | null;
+  siblings: RequestField[];
   nextSort: number;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() =>
-    field
-      ? {
-          label: field.label,
-          field_type: field.field_type,
-          filled_by: field.filled_by,
-          is_required: field.is_required,
-          is_active: field.is_active,
-          options: field.options.join("\n"),
-          default_value: defaultToText(field.default_value),
-        }
-      : emptyDraft(),
-  );
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (!field) return emptyDraft();
+    const when = field.visible_when;
+    return {
+      label: field.label,
+      field_type: field.field_type,
+      filled_by: field.filled_by,
+      is_required: field.is_required,
+      is_active: field.is_active,
+      options: field.options.join("\n"),
+      default_value: defaultToText(field.default_value),
+      when_field_id: when?.field_id ?? "",
+      when_values: when?.values ?? [],
+      when_required: when?.required === true,
+    };
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const controllers = siblings.filter(
+    (s) => s.id !== field?.id && s.field_type === "select" && s.options.length > 0,
+  );
+  const controller = controllers.find((s) => s.id === draft.when_field_id);
+  const controllerOptions = controller?.options ?? [];
 
   const save = useMutation({
     mutationFn: async () => {
@@ -213,9 +255,21 @@ function FieldForm({
         optionsText: draft.options,
       });
       if (err) throw new Error(err);
+      if (draft.when_field_id && draft.when_values.length === 0) {
+        throw new Error("Выберите хотя бы одно значение для условия показа");
+      }
       const label = draft.label.trim();
       const opts = parseFieldOptions(draft.options);
       const def = draft.default_value.trim();
+      const visible_when = parseVisibleWhen(
+        draft.when_field_id
+          ? {
+              field_id: draft.when_field_id,
+              values: draft.when_values,
+              required: draft.when_required,
+            }
+          : null,
+      );
       const payload = {
         label,
         field_type: draft.field_type,
@@ -224,16 +278,17 @@ function FieldForm({
         is_active: draft.is_active,
         options: draft.field_type === "select" ? opts : [],
         default_value: def === "" ? null : def,
+        visible_when,
       };
       if (field) {
-        const { error } = await supabase.from("request_type_fields").update(payload).eq("id", field.id);
+        const { error } = await supabase.from("request_type_fields").update(payload as never).eq("id", field.id);
         if (error) throw error;
       } else {
         const { error } = await supabase.from("request_type_fields").insert({
           ...payload,
           request_type_id: typeId,
           sort: nextSort,
-        });
+        } as never);
         if (error) throw error;
       }
     },
@@ -349,12 +404,83 @@ function FieldForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex items-center gap-3 rounded-lg border border-border/70 bg-background/40 px-4 py-3 text-sm">
           <Switch checked={draft.is_required} onCheckedChange={(v) => set("is_required", v)} />
-          Обязательное
+          Обязательное всегда
         </label>
         <label className="flex items-center gap-3 rounded-lg border border-border/70 bg-background/40 px-4 py-3 text-sm">
           <Switch checked={draft.is_active} onCheckedChange={(v) => set("is_active", v)} />
           Активно
         </label>
+      </div>
+
+      <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-4">
+        <p className="text-sm font-medium">Условие показа</p>
+        <p className="text-xs text-muted-foreground">
+          Можно привязать к другому select-полю этого вида (например «Виды работ»). Без условия поле видно всегда.
+        </p>
+        <Field label="Зависит от поля">
+          <Select
+            value={draft.when_field_id || NONE}
+            onValueChange={(v) =>
+              setDraft((d) => ({
+                ...d,
+                when_field_id: v === NONE ? "" : v,
+                when_values: [],
+              }))
+            }
+          >
+            <SelectTrigger className="h-10 text-sm">
+              <SelectValue placeholder="Не зависит" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE} className="text-sm">
+                Не зависит — всегда показывать
+              </SelectItem>
+              {controllers.map((s) => (
+                <SelectItem key={s.id} value={s.id} className="text-sm">
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {draft.when_field_id ? (
+          <>
+            <Field label="Показывать при значениях">
+              <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border border-border p-3">
+                {controllerOptions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">У выбранного поля нет вариантов</p>
+                ) : (
+                  controllerOptions.map((opt) => {
+                    const checked = draft.when_values.includes(opt);
+                    return (
+                      <label key={opt} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(c) =>
+                            set(
+                              "when_values",
+                              c === true
+                                ? [...draft.when_values, opt]
+                                : draft.when_values.filter((x) => x !== opt),
+                            )
+                          }
+                        />
+                        <span className="min-w-0 truncate">{opt}</span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </Field>
+            <label className="flex items-center gap-3 text-sm">
+              <Switch
+                checked={draft.when_required}
+                onCheckedChange={(v) => set("when_required", v)}
+              />
+              Обязательно, когда показано
+            </label>
+          </>
+        ) : null}
       </div>
 
       <FormActions
