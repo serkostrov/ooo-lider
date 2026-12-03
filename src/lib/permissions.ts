@@ -76,25 +76,29 @@ export function canRequestStatusBack(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
-function stageLocked(stage: StagePeople): boolean {
-  return !!stage.is_closed || !!stage.is_excluded;
+/** Исключённый этап недоступен всем. Закрытый — правит только админ/руководитель. */
+function stageExcluded(stage: StagePeople): boolean {
+  return !!stage.is_excluded;
 }
 
 /** Править карточку / условия / файлы этапа. */
 export function canWorkStage(me: CurrentProfile, stage: StagePeople): boolean {
-  if (stageLocked(stage)) return false;
-  if (me.is_admin) return true;
+  if (stageExcluded(stage)) return false;
+  if (me.is_admin) return true; // в т.ч. закрытый
+  if (stage.is_closed) return false;
   return me.id === stage.executor_id || me.id === stage.coexecutor_id;
 }
 
-/** Назначить исполнителя (только админ). */
+/** Назначить исполнителя (админ / руководитель; в т.ч. на закрытом). */
 export function canAssignStage(me: CurrentProfile, stage: StagePeople): boolean {
-  return !stageLocked(stage) && me.is_admin;
+  if (stageExcluded(stage)) return false;
+  return me.is_admin;
 }
 
 /**
  * Двигать статус этапа (взять, промежуточные, на проверку) — исполнитель / соисполнитель / админ.
  * Без исполнителя «взять в работу» может админ (самоназначение в UI).
+ * Закрытый статус через UI не двигаем (кроме админских RPC при необходимости).
  */
 export function canChangeStageStatus(me: CurrentProfile, stage: StagePeople): boolean {
   if (stage.is_excluded || stage.is_closed) return false;
@@ -104,14 +108,14 @@ export function canChangeStageStatus(me: CurrentProfile, stage: StagePeople): bo
 
 /** Закрыть этап или вернуть с проверки — адресат или админ. */
 export function canCloseStage(me: CurrentProfile, stage: StagePeople): boolean {
-  if (stageLocked(stage) && stage.is_closed) return false;
-  if (stage.is_excluded) return false;
+  if (stage.is_closed || stage.is_excluded) return false;
   if (me.is_admin) return true;
   return !!stage.confirmer_id && me.id === stage.confirmer_id;
 }
 
 export function canCompleteStageStep(me: CurrentProfile, stage: StagePeople, stepRole: string): boolean {
-  if (stageLocked(stage)) return false;
-  if (me.is_admin) return true;
+  if (stageExcluded(stage)) return false;
+  if (me.is_admin) return true; // в т.ч. закрытый
+  if (stage.is_closed) return false;
   return hasRole(me, stepRole);
 }

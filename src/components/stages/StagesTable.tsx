@@ -117,6 +117,22 @@ export function flattenStagesHierarchy(stages: ObjectStage[]): ObjectStage[] {
   return out;
 }
 
+/** Скрыть подэтапы свёрнутых родителей. */
+export function hideCollapsedChildren(stages: ObjectStage[], collapsed: Set<string>): ObjectStage[] {
+  if (collapsed.size === 0) return stages;
+  return stages.filter((s) => !s.parent_id || !collapsed.has(s.parent_id));
+}
+
+/** Сколько прямых детей у каждого этапа в списке. */
+export function childCountByParent(stages: ObjectStage[]): Record<string, number> {
+  const m: Record<string, number> = {};
+  for (const s of stages) {
+    if (!s.parent_id) continue;
+    m[s.parent_id] = (m[s.parent_id] ?? 0) + 1;
+  }
+  return m;
+}
+
 
 const ALL = "__all";
 const NOBODY = "__nobody";
@@ -184,7 +200,17 @@ export function StagesTable({
     showExcluded: false,
   });
   const [closedOpen, setClosedOpen] = useState(false);
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => new Set());
   const { sort, toggle } = useTableSort<StageSort>(null, { storageKey: "lider.table_sort.stages" });
+
+  const toggleCollapsed = (parentId: string) => {
+    setCollapsedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(parentId)) next.delete(parentId);
+      else next.add(parentId);
+      return next;
+    });
+  };
 
   const workTypes = useMemo(() => {
     const m = new Map<string, string>();
@@ -223,26 +249,31 @@ export function StagesTable({
       .map((g) => {
         const inGroup = open.filter((s) => (s.work_type_id ?? "") === g.id);
         const hierarchical = flattenStagesHierarchy(inGroup);
-        const rows = sort
-          ? sortRows(inGroup, sort, STAGE_GETTERS)
-          : hierarchical;
+        const rows = hideCollapsedChildren(
+          sort ? sortRows(inGroup, sort, STAGE_GETTERS) : hierarchical,
+          collapsedParents,
+        );
         return { ...g, rows };
       })
       .filter((g) => g.rows.length > 0);
-  }, [stages, open, sort]);
+  }, [stages, open, sort, collapsedParents]);
 
   const openFlat = useMemo(() => {
     if (view === "groups") return [] as ObjectStage[];
-    return flatStagesForView(open, view, sort);
-  }, [open, view, sort]);
+    return hideCollapsedChildren(flatStagesForView(open, view, sort), collapsedParents);
+  }, [open, view, sort, collapsedParents]);
 
   const closedSorted = useMemo(() => {
-    if (view === "groups") {
-      if (sort) return sortRows(closed, sort, STAGE_GETTERS);
-      return flattenStagesHierarchy(closed);
-    }
-    return flatStagesForView(closed, view, sort);
-  }, [closed, view, sort]);
+    const base =
+      view === "groups"
+        ? sort
+          ? sortRows(closed, sort, STAGE_GETTERS)
+          : flattenStagesHierarchy(closed)
+        : flatStagesForView(closed, view, sort);
+    return hideCollapsedChildren(base, collapsedParents);
+  }, [closed, view, sort, collapsedParents]);
+
+  const childCounts = useMemo(() => childCountByParent(visible), [visible]);
 
   if (isLoading) {
     return <StagesTableSkeleton showExecutor={showExecutor} columns={columns} widths={colWidths} totalWidth={colsTotal} />;
@@ -251,7 +282,17 @@ export function StagesTable({
   const set = <K extends keyof StagesTableFilters>(k: K, v: StagesTableFilters[K]) => setF((x) => ({ ...x, [k]: v }));
   const onChanged = () => refresh(objectId);
   const showGroup = view !== "groups";
-  const rowProps = { objectId, condByStage, preds, codeById, onChanged, showGroup };
+  const rowProps = {
+    objectId,
+    condByStage,
+    preds,
+    codeById,
+    onChanged,
+    showGroup,
+    childCounts,
+    collapsedParents,
+    onToggleCollapse: toggleCollapsed,
+  };
 
   const activeFilterCount =
     (f.workType !== ALL ? 1 : 0) +
@@ -438,6 +479,9 @@ export function StagesTable({
                         objectId={objectId}
                         showExecutor={showExecutor}
                         showGroup={false}
+                        childCount={childCounts[s.id] ?? 0}
+                        collapsed={collapsedParents.has(s.id)}
+                        onToggleCollapse={() => toggleCollapsed(s.id)}
                       />
                     ))}
                   </div>
@@ -452,6 +496,9 @@ export function StagesTable({
                     objectId={objectId}
                     showExecutor={showExecutor}
                     showGroup
+                    childCount={childCounts[s.id] ?? 0}
+                    collapsed={collapsedParents.has(s.id)}
+                    onToggleCollapse={() => toggleCollapsed(s.id)}
                   />
                 ))}
               </div>
@@ -477,6 +524,9 @@ export function StagesTable({
                         objectId={objectId}
                         showExecutor={showExecutor}
                         showGroup={view !== "groups"}
+                        childCount={childCounts[s.id] ?? 0}
+                        collapsed={collapsedParents.has(s.id)}
+                        onToggleCollapse={() => toggleCollapsed(s.id)}
                       />
                     ))}
                   </div>
@@ -568,27 +618,57 @@ function StageMobileCard({
   objectId,
   showExecutor,
   showGroup,
+  childCount = 0,
+  collapsed = false,
+  onToggleCollapse,
 }: {
   s: ObjectStage;
   objectId: string;
   showExecutor: boolean;
   showGroup?: boolean;
+  childCount?: number;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }) {
   const code = s.code || String(s.number);
   const due = formatDate(s.due_date);
+  const isSub = !!s.parent_id;
   return (
-    <Link
-      to="/objects/$id/stages/$stageId"
-      params={{ id: objectId, stageId: s.id }}
+    <div
       className={cn(
-        "block rounded-lg border border-border/70 p-3 transition-colors hover:bg-elevated/50",
+        "rounded-lg border border-border/70 p-3 transition-colors hover:bg-elevated/50",
         rowTone(s),
+        isSub && "ml-3",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold tabular-nums text-muted-foreground">{code}</span>
+            {childCount > 0 ? (
+              <button
+                type="button"
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                title={collapsed ? "Развернуть подэтапы" : "Свернуть подэтапы"}
+                aria-expanded={!collapsed}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleCollapse?.();
+                }}
+              >
+                {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+              </button>
+            ) : null}
+            <Link
+              to="/objects/$id/stages/$stageId"
+              params={{ id: objectId, stageId: s.id }}
+              className="font-semibold tabular-nums text-muted-foreground hover:text-primary"
+            >
+              {code}
+            </Link>
+            {childCount > 0 && collapsed ? (
+              <span className="text-[11px] tabular-nums text-muted-foreground">+{childCount}</span>
+            ) : null}
             {s.is_critical ? (
               <Flag className="size-3.5 shrink-0 text-danger" aria-label="Критический" />
             ) : null}
@@ -598,7 +678,13 @@ function StageMobileCard({
               </span>
             ) : null}
           </div>
-          <div className="mt-0.5 font-medium leading-snug">{s.name}</div>
+          <Link
+            to="/objects/$id/stages/$stageId"
+            params={{ id: objectId, stageId: s.id }}
+            className="mt-0.5 block font-medium leading-snug hover:underline"
+          >
+            {s.name}
+          </Link>
           {showGroup && s.work_type_name ? (
             <div className="mt-1 truncate text-[11px] text-muted-foreground">{s.work_type_name}</div>
           ) : null}
@@ -625,7 +711,7 @@ function StageMobileCard({
           </span>
         ) : null}
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -781,6 +867,9 @@ function StageRow({
   onChanged,
   showExecutor,
   showGroup,
+  childCounts,
+  collapsedParents,
+  onToggleCollapse,
 }: {
   s: ObjectStage;
   objectId: string;
@@ -790,6 +879,9 @@ function StageRow({
   onChanged: () => void;
   showExecutor: boolean;
   showGroup?: boolean;
+  childCounts: Record<string, number>;
+  collapsedParents: Set<string>;
+  onToggleCollapse: (parentId: string) => void;
 }) {
   const conds = condByStage[s.id] ?? [];
   const predNumbers = (preds[s.id] ?? [])
@@ -806,21 +898,38 @@ function StageRow({
   /** top + py: при раскрытых условиях соседние ячейки не «висят» по центру пустоты */
   const td = "px-5 py-2.5 align-top";
   const isSub = !!s.parent_id;
-  const condDisabled = s.is_excluded || s.is_closed || !canWorkStage(me, s);
+  const childCount = childCounts[s.id] ?? 0;
+  const collapsed = collapsedParents.has(s.id);
+  const condDisabled = s.is_excluded || !canWorkStage(me, s);
 
   return (
     <tr className={cn("group border-t border-border/50", rowTone(s))}>
       <td className={td}>
-        <Link
-          {...link}
-          className={cn(
-            "inline-flex h-7 items-center gap-1 tabular-nums leading-none text-muted-foreground hover:text-primary",
-            isSub && "pl-3",
+        <div className={cn("inline-flex h-7 items-center gap-0.5", isSub && "pl-3")}>
+          {childCount > 0 ? (
+            <button
+              type="button"
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              title={collapsed ? "Развернуть подэтапы" : "Свернуть подэтапы"}
+              aria-expanded={!collapsed}
+              onClick={() => onToggleCollapse(s.id)}
+            >
+              {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            </button>
+          ) : (
+            <span className="inline-block size-6 shrink-0" aria-hidden />
           )}
-        >
-          {s.code || s.number}
-          {s.is_critical && <Flag className="size-3 fill-destructive text-destructive" aria-label="Критичный" />}
-        </Link>
+          <Link
+            {...link}
+            className="inline-flex items-center gap-1 tabular-nums leading-none text-muted-foreground hover:text-primary"
+          >
+            {s.code || s.number}
+            {s.is_critical && <Flag className="size-3 fill-destructive text-destructive" aria-label="Критичный" />}
+          </Link>
+          {childCount > 0 && collapsed ? (
+            <span className="ml-1 text-[11px] tabular-nums text-muted-foreground">+{childCount}</span>
+          ) : null}
+        </div>
       </td>
       <td className={td}>
         <div className={cn("min-w-0 space-y-1", isSub && "pl-3")}>

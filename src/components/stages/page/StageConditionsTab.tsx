@@ -66,7 +66,7 @@ export const StageConditionsTab = forwardRef<
   const { is_admin } = useProfile();
   const qc = useQueryClient();
   const { data: conds = [], isLoading } = useStageConditions(stage.id);
-  const canManage = is_admin && !stage.is_closed && !stage.is_excluded && !marking;
+  const canManage = is_admin && !stage.is_excluded && !marking;
   const [editing, setEditing] = useState<StageCondition | "new" | null>(null);
   const fileCondIds = conds.filter((c) => c.kind === "file").map((c) => c.id);
   const filesKey = ["stage-condition-files", stage.id];

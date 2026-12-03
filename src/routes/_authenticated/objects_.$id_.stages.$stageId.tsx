@@ -165,7 +165,7 @@ function StagePage() {
   const access = stageAccess(me, stage);
   const workReadOnly = !access.work;
   const canMarkConditions =
-    access.work && !stage.is_excluded && !stage.is_closed && conditions.length > 0;
+    access.work && !stage.is_excluded && conditions.length > 0;
   const canAskStatus =
     !stage.is_closed && !stage.is_excluded && (me.is_admin || access.assign);
 
@@ -506,7 +506,7 @@ function StagePage() {
   );
 }
 
-/** Кто что может менять на карточке этапа. Закрытый и исключённый — только просмотр. */
+/** Кто что может менять на карточке этапа. Исключённый — только просмотр; закрытый — админ/руководитель. */
 function stageAccess(me: CurrentProfile, stage: ObjectStage) {
   const work = canWorkStage(me, stage);
   const assign = canAssignStage(me, stage);

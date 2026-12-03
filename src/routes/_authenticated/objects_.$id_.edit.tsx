@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
 import { showError } from "@/lib/format";
@@ -20,7 +20,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { tabsListClass, tabTriggerClass, thLabelClass } from "@/lib/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { OBJECTS_KEY, useActiveProfiles, type ProfileShort } from "@/components/objects/data";
 import { ObjectCardFields, draftToPayload, validateDraft, type ObjectDraft } from "@/components/objects/ObjectCardFields";
 import { MembersPicker } from "@/components/objects/MembersPicker";
@@ -93,22 +100,33 @@ function EditObjectPage() {
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-6">
-      {back}
-      <h1 className="mb-4 text-xl font-bold">{obj.name}</h1>
-      <Tabs defaultValue="card">
-        <TabsList className={tabsListClass}>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="shrink-0 space-y-4 pb-2">
+        {back}
+        <h1 className="text-xl font-bold">{obj.name}</h1>
+      </div>
+      <Tabs defaultValue="card" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <TabsList className={cn(tabsListClass, "mb-0 shrink-0")}>
           <TabsTrigger value="card" className={tabTriggerClass}>Карточка</TabsTrigger>
           <TabsTrigger value="members" className={tabTriggerClass}>Участники</TabsTrigger>
           <TabsTrigger value="stages" className={tabTriggerClass}>Этапы</TabsTrigger>
         </TabsList>
-        <TabsContent value="card">
+        <TabsContent
+          value="card"
+          className="mt-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-6 outline-none data-[state=inactive]:hidden"
+        >
           <CardTab id={id} name={obj.name} initial={draft} />
         </TabsContent>
-        <TabsContent value="members">
+        <TabsContent
+          value="members"
+          className="mt-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-6 outline-none data-[state=inactive]:hidden"
+        >
           <MembersTab id={id} />
         </TabsContent>
-        <TabsContent value="stages">
+        <TabsContent
+          value="stages"
+          className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden outline-none data-[state=inactive]:hidden"
+        >
           <StagesTab id={id} />
         </TabsContent>
       </Tabs>
@@ -314,6 +332,11 @@ function StagesTab({ id }: { id: string }) {
 
   const tops = stages.filter((s) => !s.parent_id);
   const childrenOf = (parentId: string) => stages.filter((s) => s.parent_id === parentId);
+  const onObjectCounts = stages.reduce<Record<string, number>>((acc, s) => {
+    if (!s.template_id) return acc;
+    acc[s.template_id] = (acc[s.template_id] ?? 0) + 1;
+    return acc;
+  }, {});
 
   const exclude = useMutation({
     mutationFn: async ({ stageId, excluded }: { stageId: string; excluded: boolean }) => {
@@ -359,14 +382,14 @@ function StagesTab({ id }: { id: string }) {
   if (isLoading) return null;
 
   return (
-    <div className="w-full space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           {reordering
             ? "Перетащите этапы за ручку — меняется только порядок, номера остаются как заданы."
             : editingNumbers
-              ? "Правьте номера в колонке N, затем нажмите «Готово»."
-              : "Один шаблон можно добавить несколько раз. Исключённый этап не учитывается в готовности."}
+              ? "Введите номер — этап встанет на это место, остальные сдвинутся."
+              : "Тот же этап из справочника можно добавить повторно. Исключённый не учитывается в готовности."}
         </p>
         <div className="flex shrink-0 items-center gap-2">
           {tops.length > 0 && (
@@ -390,7 +413,10 @@ function StagesTab({ id }: { id: string }) {
             />
           )}
           <Button
-            onClick={() => setAdding(true)}
+            onClick={() => {
+              setPicked([]);
+              setAdding(true);
+            }}
             size="icon"
             title="Добавить этапы из справочника"
             aria-label="Добавить этапы из справочника"
@@ -404,6 +430,7 @@ function StagesTab({ id }: { id: string }) {
         <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">Этапов нет</p>
       ) : (
         <Reorderable
+          className="h-auto min-h-0 flex-1 basis-0 overflow-y-auto overscroll-contain"
           items={tops}
           disabled={!reordering || reorder.isPending}
           onMove={(ids) => reorder.mutate(ids)}
@@ -434,19 +461,42 @@ function StagesTab({ id }: { id: string }) {
       )}
 
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader className="shrink-0 space-y-1.5 border-b border-border px-6 py-4 pr-12 text-left">
             <DialogTitle className="text-lg">Добавить этапы из справочника</DialogTitle>
+            <DialogDescription>
+              Можно добавить тот же этап повторно — на объекте будет ещё одна копия. Потом задайте номера
+              (например 24.1 / 24.2) и при необходимости переименуйте.
+            </DialogDescription>
           </DialogHeader>
-          <StagesPicker templates={templates} selected={picked} onChange={setPicked} members={memberProfiles} />
-          <div className="flex gap-3 pt-2">
-            <Button onClick={() => add.mutate()} disabled={add.isPending || picked.length === 0} className="h-9 px-4 text-sm">
-              {add.isPending ? "Добавление…" : `Добавить (${picked.length})`}
-            </Button>
-            <Button variant="outline" onClick={() => setAdding(false)} className="h-9 text-sm">
-              Отмена
-            </Button>
+          <div className="min-h-0 flex-1 overflow-hidden px-6 py-4">
+            <StagesPicker
+              templates={templates}
+              selected={picked}
+              onChange={setPicked}
+              members={memberProfiles}
+              onObjectCounts={onObjectCounts}
+            />
           </div>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border bg-muted/20 px-6 py-3 sm:justify-between">
+            <p className="hidden text-xs text-muted-foreground sm:block">
+              {picked.length === 0
+                ? "Отметьте этапы галочками"
+                : `К добавлению: ${picked.length}`}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setAdding(false)} className="h-9 text-sm">
+                Отмена
+              </Button>
+              <Button
+                onClick={() => add.mutate()}
+                disabled={add.isPending || picked.length === 0}
+                className="h-9 px-4 text-sm"
+              >
+                {add.isPending ? "Добавление…" : `Добавить (${picked.length})`}
+              </Button>
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -601,12 +651,32 @@ function StageEditRow({
   onExcludeChild: (stageId: string, excluded: boolean) => void;
 }) {
   const codeEditable = editingNumbers && !reordering && !excludePending;
+  const [collapsed, setCollapsed] = useState(false);
   return (
     <div className="min-w-0 flex-1 space-y-2 py-1">
       <div className={`flex min-w-0 items-center gap-3 text-sm ${s.is_excluded ? "opacity-70" : ""}`}>
+        {substages.length > 0 ? (
+          <button
+            type="button"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            title={collapsed ? "Развернуть подэтапы" : "Свернуть подэтапы"}
+            aria-expanded={!collapsed}
+            onClick={(e) => {
+              e.stopPropagation();
+              setCollapsed((v) => !v);
+            }}
+          >
+            {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+          </button>
+        ) : (
+          <span className="inline-block size-7 shrink-0" aria-hidden />
+        )}
         <StageCodeInline stageId={s.id} code={s.code || String(s.number)} editable={codeEditable} />
         <span className={`min-w-0 flex-1 truncate ${s.is_excluded ? "text-muted-foreground line-through" : ""}`} title={s.name}>
           {s.name}
+          {substages.length > 0 && collapsed ? (
+            <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">+{substages.length}</span>
+          ) : null}
         </span>
         <StagePeopleCells s={s} />
         <span className="flex w-[7.5rem] shrink-0 items-center">
@@ -624,7 +694,7 @@ function StageEditRow({
           {s.is_excluded ? "Вернуть" : "Исключить"}
         </Button>
       </div>
-      {substages.length > 0 && (
+      {substages.length > 0 && !collapsed && (
         <div className="ml-6 border-l border-border/70 pl-3">
           <Reorderable
             items={substages}
