@@ -30,6 +30,7 @@ export function Reorderable<T extends { id: string }>({
   render,
   variant = "list",
   header,
+  className,
 }: {
   items: T[];
   disabled?: boolean;
@@ -38,6 +39,7 @@ export function Reorderable<T extends { id: string }>({
   render: (item: T, index: number) => ReactNode;
   variant?: "list" | "cards";
   header?: ReactNode;
+  className?: string;
 }) {
   const cards = variant === "cards";
   const showActions = !disabled;
@@ -52,7 +54,12 @@ export function Reorderable<T extends { id: string }>({
   const body = (
     <>
       {!cards && header ? (
-        <div className={cn("flex items-stretch border-b border-border bg-muted/40", TH_H)}>
+        <div
+          className={cn(
+            "sticky top-0 z-10 flex items-stretch border-b border-border bg-muted/40 backdrop-blur-sm",
+            TH_H,
+          )}
+        >
           <div className="flex min-w-0 flex-1 items-center gap-3 px-5">{header}</div>
           {showActions && <div className={cn(REORDER_ACTIONS_W, "shrink-0 pr-3")} aria-hidden />}
         </div>
@@ -98,14 +105,16 @@ export function Reorderable<T extends { id: string }>({
     </>
   );
 
+  const rootClass = cn(cards ? "space-y-2" : panelClass, className);
+
   if (!showActions) {
-    return <div className={cn(cards ? "space-y-2" : panelClass)}>{body}</div>;
+    return <div className={rootClass}>{body}</div>;
   }
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <div className={cn(cards ? "space-y-2" : panelClass)}>{body}</div>
+        <div className={rootClass}>{body}</div>
       </SortableContext>
     </DndContext>
   );

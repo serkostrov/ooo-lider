@@ -99,6 +99,19 @@ export async function fillTechnadzorWorkbook(
     rowValues && rowValues.length > 0 ? rowValues : defaultTechnadzorRowValues(input);
   values.forEach((v, i) => set(i + 1, v));
 
+  // Шапка бланка (строки 7–8): без серой заливки — белый фон
+  const whiteFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFFFFFFF" },
+    bgColor: { argb: "FFFFFFFF" },
+  };
+  for (const row of [7, 8]) {
+    for (let col = 1; col <= 11; col++) {
+      sh.getCell(row, col).fill = whiteFill;
+    }
+  }
+
   const out = await wb.xlsx.writeBuffer();
   return out as ArrayBuffer;
 }
