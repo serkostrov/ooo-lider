@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, Loader2, Upload } from "lucide-react";
+import { FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { useProfile } from "@/lib/profile";
 import { showError } from "@/lib/format";
 import { formatDateTime } from "@/lib/dates";
@@ -9,6 +9,7 @@ import {
   FILE_KIND_LABEL,
   formatSize,
   openFile,
+  removeFile,
   uploadFile,
   type FileEntity,
   type FileKind,
@@ -16,6 +17,16 @@ import {
 } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 function useStageFileUpload({
   objectId,
@@ -236,28 +247,98 @@ function DropTarget({
   );
 }
 
-export function FileList({ files, showKind }: { files: FileRow[]; showKind?: boolean }) {
+export function FileList({
+  files,
+  showKind,
+  canRemove,
+  onRemoved,
+}: {
+  files: FileRow[];
+  showKind?: boolean;
+  /** Можно ли удалить файл (админ / загрузивший — в т.ч. на закрытом этапе). */
+  canRemove?: (f: FileRow) => boolean;
+  onRemoved?: () => void;
+}) {
+  const [pending, setPending] = useState<FileRow | null>(null);
+  const remove = useMutation({
+    mutationFn: (f: FileRow) => removeFile(f),
+    onSuccess: () => {
+      toast.success("Файл удалён");
+      setPending(null);
+      onRemoved?.();
+    },
+    onError: showError,
+  });
+
   if (files.length === 0) return null;
   return (
-    <ul className="divide-y overflow-hidden rounded-md border border-border bg-card">
-      {files.map((f) => (
-        <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-          <button
-            type="button"
-            onClick={() => openFile(f.storage_path).catch(showError)}
-            className="inline-flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-primary hover:underline"
-          >
-            <FileText className="size-4 shrink-0" />
-            <span className="truncate">{f.file_name}</span>
-          </button>
-          {showKind && <span className="text-xs font-medium">{FILE_KIND_LABEL[f.kind]}</span>}
-          <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            {f.uploader?.full_name && <span>{f.uploader.full_name}</span>}
-            <span>{formatDateTime(f.created_at)}</span>
-            {f.size_bytes ? <span>{formatSize(f.size_bytes)}</span> : null}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="divide-y overflow-hidden rounded-md border border-border bg-card">
+        {files.map((f) => {
+          const allowRemove = !!canRemove?.(f);
+          return (
+            <li key={f.id} className="flex items-center gap-2 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => openFile(f.storage_path).catch(showError)}
+                className="inline-flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-primary hover:underline"
+              >
+                <FileText className="size-4 shrink-0" />
+                <span className="truncate">{f.file_name}</span>
+              </button>
+              {showKind && (
+                <span className="hidden shrink-0 text-xs font-medium sm:inline">{FILE_KIND_LABEL[f.kind]}</span>
+              )}
+              <span className="hidden min-w-0 shrink flex-wrap gap-x-3 text-xs text-muted-foreground md:flex">
+                {f.uploader?.full_name && <span className="truncate">{f.uploader.full_name}</span>}
+                <span className="shrink-0">{formatDateTime(f.created_at)}</span>
+                {f.size_bytes ? <span className="shrink-0">{formatSize(f.size_bytes)}</span> : null}
+              </span>
+              {allowRemove ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  title="Удалить файл"
+                  aria-label={`Удалить «${f.file_name}»`}
+                  disabled={remove.isPending}
+                  onClick={() => setPending(f)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              ) : (
+                <span className="size-8 shrink-0" aria-hidden />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <AlertDialog open={!!pending} onOpenChange={(open) => !open && !remove.isPending && setPending(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base">Удалить файл?</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm">
+              «{pending?.file_name}» исчезнет из этапа. При необходимости загрузите снова.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-9 text-sm" disabled={remove.isPending}>
+              Отмена
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="h-9 bg-destructive text-sm text-destructive-foreground hover:bg-destructive/90"
+              disabled={remove.isPending || !pending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (pending) remove.mutate(pending);
+              }}
+            >
+              {remove.isPending ? "Удаление…" : "Удалить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
