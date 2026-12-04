@@ -85,6 +85,21 @@ export async function openFile(path: string) {
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
+/** Удаление файла объекта: soft-delete в files, затем из хранилища. */
+export async function removeFile(f: Pick<FileRow, "id" | "storage_path">) {
+  const { error } = await supabase
+    .from("files")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", f.id)
+    .is("deleted_at", null);
+  if (error) throw error;
+  const { error: storageError } = await supabase.storage.from(BUCKET).remove([f.storage_path]);
+  if (storageError) {
+    // Запись уже скрыта; сбой storage не откатываем — файл просто останется «сиротой».
+    console.warn("storage remove failed", storageError.message);
+  }
+}
+
 export function formatSize(bytes: number | null | undefined) {
   if (!bytes) return "";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`;

@@ -89,6 +89,20 @@ export function canWorkStage(me: CurrentProfile, stage: StagePeople): boolean {
   return me.id === stage.executor_id || me.id === stage.coexecutor_id;
 }
 
+/**
+ * Удалить файл этапа/условия. Админ — всегда (и на закрытом);
+ * загрузивший — свой файл (и на закрытом). RLS files_upd — то же правило.
+ */
+export function canDeleteStageFile(
+  me: CurrentProfile,
+  stage: StagePeople,
+  file: { uploaded_by: string | null },
+): boolean {
+  if (stageExcluded(stage)) return false;
+  if (me.is_admin) return true;
+  return !!file.uploaded_by && file.uploaded_by === me.id;
+}
+
 /** Назначить исполнителя (админ / руководитель; в т.ч. на закрытом). */
 export function canAssignStage(me: CurrentProfile, stage: StagePeople): boolean {
   if (stageExcluded(stage)) return false;

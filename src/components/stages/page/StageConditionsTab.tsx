@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FolderInput, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { listFiles } from "@/lib/files";
+import { listFiles, type FileRow } from "@/lib/files";
 import { showError } from "@/lib/format";
 import { useProfile } from "@/lib/profile";
+import { canDeleteStageFile } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -63,13 +64,19 @@ export const StageConditionsTab = forwardRef<
     onDirtyChange?: (dirty: boolean) => void;
   }
 >(function StageConditionsTab({ stage, readOnly = false, marking, onChanged, onDirtyChange }, ref) {
-  const { is_admin } = useProfile();
+  const me = useProfile();
+  const { is_admin } = me;
   const qc = useQueryClient();
   const { data: conds = [], isLoading } = useStageConditions(stage.id);
   const canManage = is_admin && !stage.is_excluded && !marking;
+  const canRemoveFile = (f: FileRow) => canDeleteStageFile(me, stage, f);
   const [editing, setEditing] = useState<StageCondition | "new" | null>(null);
   const fileCondIds = conds.filter((c) => c.kind === "file").map((c) => c.id);
   const filesKey = ["stage-condition-files", stage.id];
+  const refreshCondFiles = () => {
+    qc.invalidateQueries({ queryKey: filesKey });
+    qc.invalidateQueries({ queryKey: ["history"] });
+  };
   const { data: files = [] } = useQuery({
     queryKey: [...filesKey, fileCondIds.join(",")],
     queryFn: () => listFiles("stage_condition", fileCondIds),
@@ -330,7 +337,11 @@ export const StageConditionsTab = forwardRef<
                       onClick={(e) => e.stopPropagation()}
                       onKeyDown={(e) => e.stopPropagation()}
                     >
-                      <FileList files={condFiles} />
+                      <FileList
+                        files={condFiles}
+                        canRemove={canRemoveFile}
+                        onRemoved={refreshCondFiles}
+                      />
                       {marking && !readOnly && (
                         <UploadButton
                           objectId={stage.object_id}
@@ -339,10 +350,7 @@ export const StageConditionsTab = forwardRef<
                           kind="photo"
                           label={condFiles.length ? "Добавить ещё файл" : "Прикрепить файл"}
                           className="h-9 text-sm"
-                          onUploaded={() => {
-                            qc.invalidateQueries({ queryKey: filesKey });
-                            qc.invalidateQueries({ queryKey: ["history"] });
-                          }}
+                          onUploaded={refreshCondFiles}
                         />
                       )}
                     </div>
