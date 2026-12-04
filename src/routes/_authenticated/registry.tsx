@@ -18,6 +18,7 @@ import {
   type RegistryJournal,
 } from "@/components/registry/data";
 import { useProfile } from "@/lib/profile";
+import { canAccessRegistry } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/registry")({
@@ -139,9 +140,10 @@ function ChannelPanel({
 }
 
 function RegistryPage() {
-  const { is_admin } = useProfile();
+  const me = useProfile();
   const navigate = useNavigate();
-  const canEdit = is_admin;
+  const allowed = canAccessRegistry(me);
+  const canEdit = allowed;
   const { data: journals = [], isLoading } = useRegistryJournals(true);
   const [tab, setTab] = useState<string>("");
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -159,8 +161,8 @@ function RegistryPage() {
   );
 
   useEffect(() => {
-    if (!is_admin) void navigate({ to: "/objects" });
-  }, [is_admin, navigate]);
+    if (!allowed) void navigate({ to: "/objects" });
+  }, [allowed, navigate]);
 
   useEffect(() => {
     if (!tab && journals[0]) setTab(journals[0].id);
@@ -169,10 +171,10 @@ function RegistryPage() {
     }
   }, [journals, tab]);
 
-  if (!is_admin) {
+  if (!allowed) {
     return (
       <div className="py-10 text-sm text-muted-foreground">
-        Раздел доступен только администратору и руководителю.{" "}
+        Раздел доступен администратору, руководителю и офис-менеджеру.{" "}
         <Link to="/objects" className="text-primary hover:underline">
           К объектам
         </Link>

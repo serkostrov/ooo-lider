@@ -21,6 +21,7 @@ import {
 } from "@/components/external-contacts/ExternalContactsToolbar";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
+import { canAccessExternalContacts } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/external-contacts")({
@@ -152,9 +153,10 @@ function CustomerPanel({
 }
 
 function ExternalContactsPage() {
-  const { is_admin } = useProfile();
+  const me = useProfile();
   const navigate = useNavigate();
-  const canEdit = is_admin;
+  const allowed = canAccessExternalContacts(me);
+  const canEdit = allowed;
   const { data: customers = [], isLoading: customersLoading } = useCustomersList();
   const { data: contacts = [] } = useExternalContacts(false);
   const [tab, setTab] = useState(TAB_ALL);
@@ -174,8 +176,8 @@ function ExternalContactsPage() {
   }, [contacts]);
 
   useEffect(() => {
-    if (!is_admin) void navigate({ to: "/objects" });
-  }, [is_admin, navigate]);
+    if (!allowed) void navigate({ to: "/objects" });
+  }, [allowed, navigate]);
 
   useEffect(() => {
     if (tab === TAB_ALL) return;
@@ -186,10 +188,10 @@ function ExternalContactsPage() {
     if ((counts.byCustomer.get(tab) ?? 0) === 0) setTab(TAB_ALL);
   }, [counts, tab]);
 
-  if (!is_admin) {
+  if (!allowed) {
     return (
       <div className="py-10 text-sm text-muted-foreground">
-        Раздел доступен только администратору и руководителю.{" "}
+        Раздел доступен администратору, руководителю и офис-менеджеру.{" "}
         <Link to="/objects" className="text-primary hover:underline">
           К объектам
         </Link>

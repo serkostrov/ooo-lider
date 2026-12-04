@@ -44,6 +44,15 @@ export function isRequestOfficeRole(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
+/** Реестр и внешние контакты — админ/руководитель и офис-менеджер. */
+export function canAccessRegistry(me: CurrentProfile): boolean {
+  return me.is_admin || hasRole(me, "office");
+}
+
+export function canAccessExternalContacts(me: CurrentProfile): boolean {
+  return me.is_admin || hasRole(me, "office");
+}
+
 function isInitiatorRoleCode(role: string | null | undefined): boolean {
   return !!role && (REQUEST_INITIATOR_ROLES as readonly string[]).includes(role);
 }

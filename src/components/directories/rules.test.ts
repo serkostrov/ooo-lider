@@ -148,7 +148,7 @@ describe("Сотрудники", () => {
     ).toBeNull();
   });
 
-  it("мультироль только сметчик+снабжение", () => {
+  it("мультироль: сметчик+снабжение или +прораб", () => {
     expect(
       validateEmployee({
         full_name: "Петр",
@@ -160,11 +160,19 @@ describe("Сотрудники", () => {
     expect(
       validateEmployee({
         full_name: "Петр",
+        role_codes: ["estimator", "supply", "foreman"],
+        phone: "",
+        email: "",
+      }),
+    ).toBeNull();
+    expect(
+      validateEmployee({
+        full_name: "Петр",
         role_codes: ["foreman", "pto"],
         phone: "",
         email: "",
       }),
-    ).toMatch(/сметчика и снабжения/);
+    ).toMatch(/сметчик\+снабжение/);
     expect(
       validateEmployee({
         full_name: "Петр",
@@ -172,7 +180,7 @@ describe("Сотрудники", () => {
         phone: "",
         email: "",
       }),
-    ).toMatch(/сметчика и снабжения/);
+    ).toMatch(/сметчик\+снабжение/);
   });
 });
 
