@@ -178,6 +178,8 @@ export function buildPerformerFooter(performer: string): Footer {
 /**
  * Блок подписи как в образце Word:
  * Директор / М.П. | крупная печать + роспись поверх линии ______ | / ФИО /
+ *
+ * Одна строка + cantSplit: Word не рвёт «шляпу» (иначе «М.П.» уезжает на 2-ю стр.).
  */
 export function buildDirectorTable(args: {
   director?: string;
@@ -194,6 +196,7 @@ export function buildDirectorTable(args: {
     borders: TABLE_NO_BORDERS,
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           new TableCell({
             width: { size: cols[0], type: WidthType.DXA },
@@ -207,6 +210,18 @@ export function buildDirectorTable(args: {
                 children: [
                   new TextRun({
                     text: "Директор",
+                    bold: true,
+                    font: "Times New Roman",
+                    size: 28,
+                  }),
+                ],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                spacing: { before: 0, after: 0, line: 276 },
+                children: [
+                  new TextRun({
+                    text: "М.П.",
                     bold: true,
                     font: "Times New Roman",
                     size: 28,
@@ -286,39 +301,6 @@ export function buildDirectorTable(args: {
                 ],
               }),
             ],
-          }),
-        ],
-      }),
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: cols[0], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            margins: { top: 0, bottom: 0, left: 0, right: 40 },
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                spacing: { before: 0, after: 0, line: 276 },
-                children: [
-                  new TextRun({
-                    text: "М.П.",
-                    bold: true,
-                    font: "Times New Roman",
-                    size: 28,
-                  }),
-                ],
-              }),
-            ],
-          }),
-          new TableCell({
-            width: { size: cols[1], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            children: [new Paragraph({ children: [] })],
-          }),
-          new TableCell({
-            width: { size: cols[2], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            children: [new Paragraph({ children: [] })],
           }),
         ],
       }),

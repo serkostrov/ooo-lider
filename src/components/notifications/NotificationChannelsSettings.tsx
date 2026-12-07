@@ -22,7 +22,9 @@ type ChannelsRow = {
 };
 
 function botUsername() {
-  return (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined)?.replace(/^@/, "").trim() ?? "";
+  const fromEnv = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined)?.replace(/^@/, "").trim();
+  // Fallback: на проде бот уже есть; без VITE_ в сборке раньше светился дев-хинт про .env
+  return fromEnv || "LiderOOO_bot";
 }
 
 export function NotificationChannelsSettings() {
@@ -151,11 +153,6 @@ export function NotificationChannelsSettings() {
             </Button>
           )}
         </div>
-        {!bot ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Привязка Telegram временно недоступна. Обратитесь к администратору.
-          </p>
-        ) : null}
         <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 border-t border-border/60 pt-4">
           <span className="text-sm text-foreground">Дублировать уведомления в Telegram</span>
           <Switch
