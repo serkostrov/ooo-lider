@@ -3,6 +3,7 @@ import {
   BorderStyle,
   Footer,
   Header,
+  HeightRule,
   HorizontalPositionAlign,
   HorizontalPositionRelativeFrom,
   ImageRun,
@@ -176,10 +177,11 @@ export function buildPerformerFooter(performer: string): Footer {
 }
 
 /**
- * Блок подписи как в образце Word:
- * Директор / М.П. | крупная печать + роспись поверх линии ______ | / ФИО /
+ * Блок подписи как в образце Word / превью:
+ * Директор / М.П. | печать + роспись поверх ______ | / ФИО /
  *
- * Одна строка + cantSplit: Word не рвёт «шляпу» (иначе «М.П.» уезжает на 2-ю стр.).
+ * Плавающие png/подпись не занимают место в потоке → Word раньше рвал «М.П.» на 2-ю стр.
+ * Фикс: одна строка, cantSplit, фиксированная min-высота как у превью (min-h ~6.5rem).
  */
 export function buildDirectorTable(args: {
   director?: string;
@@ -189,6 +191,8 @@ export function buildDirectorTable(args: {
   const director = args.director ?? LIDER_DIRECTOR;
   // Пропорции как в АНПИ Интеграл.docx (~3072 / 4546 / 3156).
   const cols = [2850, 4220, 2930] as const;
+  // ~6.5rem превью ≈ 130pt ≈ 2600 twips — место под печать, иначе «шляпа» рассыпается.
+  const rowMinTwip = 2600;
 
   return new Table({
     width: { size: 10000, type: WidthType.DXA },
@@ -197,6 +201,7 @@ export function buildDirectorTable(args: {
     rows: [
       new TableRow({
         cantSplit: true,
+        height: { value: rowMinTwip, rule: HeightRule.ATLEAST },
         children: [
           new TableCell({
             width: { size: cols[0], type: WidthType.DXA },
@@ -206,6 +211,8 @@ export function buildDirectorTable(args: {
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
+                keepNext: true,
+                keepLines: true,
                 spacing: { before: 0, after: 0, line: 276 },
                 children: [
                   new TextRun({
@@ -218,7 +225,8 @@ export function buildDirectorTable(args: {
               }),
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                spacing: { before: 0, after: 0, line: 276 },
+                keepLines: true,
+                spacing: { before: 720, after: 0, line: 276 },
                 children: [
                   new TextRun({
                     text: "М.П.",
@@ -233,12 +241,13 @@ export function buildDirectorTable(args: {
           new TableCell({
             width: { size: cols[1], type: WidthType.DXA },
             borders: NO_BORDERS,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 120, bottom: 0, left: 0, right: 0 },
+            verticalAlign: VerticalAlign.BOTTOM,
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
             children: [
               new Paragraph({
                 alignment: AlignmentType.LEFT,
-                spacing: { before: 200, after: 0, line: 276 },
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 276 },
                 children: [
                   new ImageRun({
                     type: "png",
@@ -247,14 +256,16 @@ export function buildDirectorTable(args: {
                     floating: {
                       horizontalPosition: {
                         relative: HorizontalPositionRelativeFrom.COLUMN,
-                        offset: -857589,
+                        offset: -400000,
                       },
                       verticalPosition: {
                         relative: VerticalPositionRelativeFrom.PARAGRAPH,
-                        offset: -514960,
+                        // Печать выше линии, но внутри зарезервированной высоты строки
+                        offset: -1400000,
                       },
                       allowOverlap: true,
                       wrap: { type: TextWrappingType.NONE },
+                      zIndex: 10,
                     },
                   }),
                   new ImageRun({
@@ -268,10 +279,11 @@ export function buildDirectorTable(args: {
                       },
                       verticalPosition: {
                         relative: VerticalPositionRelativeFrom.PARAGRAPH,
-                        offset: -330835,
+                        offset: -700000,
                       },
                       allowOverlap: true,
                       wrap: { type: TextWrappingType.NONE },
+                      zIndex: 20,
                     },
                   }),
                   new TextRun({
@@ -286,11 +298,12 @@ export function buildDirectorTable(args: {
           new TableCell({
             width: { size: cols[2], type: WidthType.DXA },
             borders: NO_BORDERS,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 120, bottom: 0, left: 40, right: 0 },
+            verticalAlign: VerticalAlign.BOTTOM,
+            margins: { top: 0, bottom: 0, left: 40, right: 0 },
             children: [
               new Paragraph({
-                spacing: { before: 200, after: 0, line: 276 },
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 276 },
                 children: [
                   new TextRun({
                     text: `/ ${director}/`,
