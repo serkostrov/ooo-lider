@@ -149,11 +149,7 @@ async function sendCredentialsEmail(
   ].join("\n");
 
   try {
-    await sendEmail(to, subject, text, {
-      ctaUrl: `${appUrl}/login`,
-      ctaLabel: "Войти в систему",
-      eyebrow: kind === "issue" ? "Доступ в систему" : "Новый пароль",
-    });
+    await sendEmail(to, subject, text);
     return { emailed: true };
   } catch (e) {
     return { emailed: false, emailError: e instanceof Error ? e.message : String(e) };
@@ -190,11 +186,7 @@ async function notifyAdminsAboutReset(
     const to = (a.email as string | null)?.trim();
     if (!to) continue;
     try {
-      await sendEmail(to, subject, text, {
-        ctaUrl: `${appUrl}/directories?tab=employees`,
-        ctaLabel: "Открыть сотрудников",
-        eyebrow: "Запрос сброса пароля",
-      });
+      await sendEmail(to, subject, text);
     } catch {
       // письмо админу — best effort
     }
