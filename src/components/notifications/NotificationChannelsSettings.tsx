@@ -73,7 +73,7 @@ export function NotificationChannelsSettings() {
 
   const linkTg = useMutation({
     mutationFn: async () => {
-      if (!bot) throw new Error("Не задан VITE_TELEGRAM_BOT_USERNAME в .env");
+      if (!bot) throw new Error("Привязка Telegram временно недоступна. Обратитесь к администратору.");
       const { data, error } = await supabase.rpc("telegram_create_link_code");
       if (error) throw error;
       const code = String(data ?? "");
@@ -152,8 +152,8 @@ export function NotificationChannelsSettings() {
           )}
         </div>
         {!bot ? (
-          <p className="mt-2 text-xs text-warning">
-            В .env добавьте VITE_TELEGRAM_BOT_USERNAME=имя_бота (без @)
+          <p className="mt-2 text-xs text-muted-foreground">
+            Привязка Telegram временно недоступна. Обратитесь к администратору.
           </p>
         ) : null}
         <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 border-t border-border/60 pt-4">
