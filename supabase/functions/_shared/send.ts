@@ -1,4 +1,5 @@
 import nodemailer from "npm:nodemailer@6.9.16";
+import { renderLiderEmailHtml } from "./emailLayout.ts";
 import { notifyConfig } from "./env.ts";
 
 /** Telegram не принимает localhost/private IP в url-кнопках — только публичный http(s). */
@@ -73,12 +74,27 @@ export async function sendEmail(
   to: string,
   subject: string,
   text: string,
-  opts?: { attachments?: EmailAttachment[] },
+  opts?: {
+    attachments?: EmailAttachment[];
+    /** Готовый HTML; иначе собирается из text по шаблону «Лидер». */
+    html?: string;
+    ctaUrl?: string;
+    ctaLabel?: string;
+    eyebrow?: string;
+  },
 ): Promise<void> {
   const cfg = notifyConfig();
   if (!cfg.smtpHost || !cfg.smtpUser || !cfg.smtpPass) {
     throw new Error("SMTP_HOST / SMTP_USER / SMTP_PASS не заданы");
   }
+  const html =
+    opts?.html ??
+    renderLiderEmailHtml({
+      eyebrow: opts?.eyebrow,
+      bodyText: text,
+      ctaUrl: opts?.ctaUrl,
+      ctaLabel: opts?.ctaLabel,
+    });
   const transporter = nodemailer.createTransport({
     host: cfg.smtpHost,
     port: cfg.smtpPort,
@@ -92,6 +108,7 @@ export async function sendEmail(
       to,
       subject,
       text,
+      html,
       attachments: opts?.attachments?.map((a) => ({
         filename: a.filename,
         content: a.content,
@@ -118,7 +135,7 @@ export function formatMessage(row: {
   entity_type: string;
   object_id: string;
   entity_id: string;
-}): { subject: string; text: string; link: string } {
+}): { subject: string; text: string; link: string; ctaLabel: string } {
   const { appUrl } = notifyConfig();
   if (row.kind === "password_reset" || row.entity_type === "profile") {
     const link = `${appUrl}/directories?tab=employees`;
@@ -126,6 +143,7 @@ export function formatMessage(row: {
       subject: `[Лидер] ${row.title}`,
       text: row.title,
       link,
+      ctaLabel: "Открыть сотрудников",
     };
   }
   const link =
@@ -140,5 +158,10 @@ export function formatMessage(row: {
         : `через ${row.days} дн.`;
   const subject = `[Лидер] ${row.title}`;
   const text = [row.title, `Объект: ${row.object_name}`, `Срок: ${daysLabel}`].join("\n");
-  return { subject, text, link };
+  return {
+    subject,
+    text,
+    link,
+    ctaLabel: row.entity_type === "request" ? "Открыть заявку" : "Открыть этап",
+  };
 }

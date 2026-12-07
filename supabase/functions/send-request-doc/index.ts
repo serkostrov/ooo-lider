@@ -103,6 +103,7 @@ Deno.serve(async (req) => {
   try {
     const bytes = decodeBase64(contentBase64);
     await sendEmail(to, subject, text, {
+      eyebrow: "Бланк заявки",
       attachments: [
         {
           filename,

@@ -73,7 +73,10 @@ Deno.serve(async (req) => {
         if (!cfg.smtpHost || !cfg.smtpUser || !cfg.smtpPass) {
           continue;
         }
-        await sendEmail(row.email, msg.subject, msg.text);
+        await sendEmail(row.email, msg.subject, msg.text, {
+          ctaUrl: msg.link,
+          ctaLabel: msg.ctaLabel,
+        });
       }
       await supabase.rpc("notification_mark_delivered", {
         p_event_key: row.event_key,
