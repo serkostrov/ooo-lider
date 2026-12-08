@@ -29,8 +29,8 @@ export function RegistryFieldInput({
       <Textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={3}
-        className="text-sm"
+        rows={8}
+        className="min-h-40 resize-y text-sm"
       />
     );
   }
