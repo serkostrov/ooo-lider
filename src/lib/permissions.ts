@@ -121,12 +121,18 @@ export function canAssignStage(me: CurrentProfile, stage: StagePeople): boolean 
 /**
  * Двигать статус этапа (взять, промежуточные, на проверку) — исполнитель / соисполнитель / админ.
  * Без исполнителя «взять в работу» может админ (самоназначение в UI).
- * Закрытый статус через UI не двигаем (кроме админских RPC при необходимости).
+ * Закрытый статус через UI не двигаем — только через canReopenClosedStage.
  */
 export function canChangeStageStatus(me: CurrentProfile, stage: StagePeople): boolean {
   if (stage.is_excluded || stage.is_closed) return false;
   if (me.is_admin) return true;
   return me.id === stage.executor_id || me.id === stage.coexecutor_id;
+}
+
+/** Вернуть закрытый этап в работу — только админ / руководитель. */
+export function canReopenClosedStage(me: CurrentProfile, stage: StagePeople): boolean {
+  if (stageExcluded(stage)) return false;
+  return !!stage.is_closed && me.is_admin;
 }
 
 /** Закрыть этап или вернуть с проверки — адресат или админ. */

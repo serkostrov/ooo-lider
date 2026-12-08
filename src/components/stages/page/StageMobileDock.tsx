@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ListChecks } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
-import { canChangeStageStatus, canCloseStage } from "@/lib/permissions";
+import { canChangeStageStatus, canCloseStage, canReopenClosedStage } from "@/lib/permissions";
 import { showError } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,6 +35,7 @@ export function StageMobileDock({
 }) {
   const me = useProfile();
   const [returning, setReturning] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState("");
 
   const setStatus = useMutation({
@@ -59,18 +60,83 @@ export function StageMobileDock({
       toast.success(
         to === "closed"
           ? "Этап закрыт"
-          : to === "in_work" && stage.status_code === "on_review"
-            ? "Возвращён на доработку"
-            : "Статус изменён",
+          : to === "in_work" && stage.is_closed
+            ? "Этап возвращён в работу"
+            : to === "in_work" && stage.status_code === "on_review"
+              ? "Возвращён на доработку"
+              : "Статус изменён",
       );
       setReturning(false);
+      setReopening(false);
       setReason("");
       onChanged();
     },
     onError: showError,
   });
 
-  if (stage.is_excluded || stage.is_closed) return null;
+  if (stage.is_excluded) return null;
+
+  if (stage.is_closed) {
+    const canReopen = canReopenClosedStage(me, stage);
+    if (!canReopen) return null;
+    const pending = setStatus.isPending;
+    return (
+      <>
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-lg flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <StatusBadge name={stage.status_name} color={stage.status_color} />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setReopening(true)}
+              className="h-11 w-full text-sm font-semibold"
+            >
+              Вернуть в работу
+            </Button>
+          </div>
+        </div>
+
+        <Dialog open={reopening} onOpenChange={setReopening}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="text-base">Вернуть этап в работу</DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!reason.trim()) {
+                  toast.error("Укажите причину возврата");
+                  return;
+                }
+                setStatus.mutate({ to: "in_work", comment: reason.trim() });
+              }}
+            >
+              <Textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={4}
+                placeholder="Причина возврата закрытого этапа"
+                className="text-sm"
+                required
+              />
+              <div className="flex gap-2">
+                <Button type="submit" disabled={pending || !reason.trim()}>
+                  Вернуть в работу
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setReopening(false)}>
+                  Отмена
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
 
   const missing = conditions.filter((c) => c.is_required && !c.is_done);
   const idFolderBlocked = !!stage.requires_id_folder_complete && idFolderMissing > 0;
