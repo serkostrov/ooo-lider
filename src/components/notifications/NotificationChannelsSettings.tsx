@@ -22,7 +22,9 @@ type ChannelsRow = {
 };
 
 function botUsername() {
-  return (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined)?.replace(/^@/, "").trim() ?? "";
+  const fromEnv = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined)?.replace(/^@/, "").trim();
+  // Fallback: на проде бот уже есть; без VITE_ в сборке раньше светился дев-хинт про .env
+  return fromEnv || "LiderOOO_bot";
 }
 
 export function NotificationChannelsSettings() {
@@ -73,7 +75,7 @@ export function NotificationChannelsSettings() {
 
   const linkTg = useMutation({
     mutationFn: async () => {
-      if (!bot) throw new Error("Не задан VITE_TELEGRAM_BOT_USERNAME в .env");
+      if (!bot) throw new Error("Привязка Telegram временно недоступна. Обратитесь к администратору.");
       const { data, error } = await supabase.rpc("telegram_create_link_code");
       if (error) throw error;
       const code = String(data ?? "");
@@ -151,11 +153,6 @@ export function NotificationChannelsSettings() {
             </Button>
           )}
         </div>
-        {!bot ? (
-          <p className="mt-2 text-xs text-warning">
-            В .env добавьте VITE_TELEGRAM_BOT_USERNAME=имя_бота (без @)
-          </p>
-        ) : null}
         <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 border-t border-border/60 pt-4">
           <span className="text-sm text-foreground">Дублировать уведомления в Telegram</span>
           <Switch

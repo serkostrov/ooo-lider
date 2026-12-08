@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { FolderOpen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
-import { canChangeStageStatus, canCloseStage } from "@/lib/permissions";
+import { canChangeStageStatus, canCloseStage, canReopenClosedStage } from "@/lib/permissions";
 import { showError } from "@/lib/format";
 import { formatDateTime } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,7 @@ export function StageStatusBar({
 }) {
   const me = useProfile();
   const [returning, setReturning] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState("");
 
   const setStatus = useMutation({
@@ -77,11 +78,14 @@ export function StageStatusBar({
       toast.success(
         to === "closed"
           ? "Этап закрыт"
-          : to === "in_work" && stage.status_code === "on_review"
-            ? "Возвращён на доработку"
-            : "Статус изменён",
+          : to === "in_work" && stage.is_closed
+            ? "Этап возвращён в работу"
+            : to === "in_work" && stage.status_code === "on_review"
+              ? "Возвращён на доработку"
+              : "Статус изменён",
       );
       setReturning(false);
+      setReopening(false);
       setReason("");
       onChanged();
     },
@@ -97,11 +101,68 @@ export function StageStatusBar({
   }
 
   if (stage.status_code === "closed") {
+    const canReopen = canReopenClosedStage(me, stage);
+    const pending = setStatus.isPending;
     return (
-      <Bar>
-        <Head status={<StatusBadge name={stage.status_name} color={stage.status_color} />} />
-        <p className="text-sm text-success">Закрыт {stage.closed_at ? formatDateTime(stage.closed_at) : ""}</p>
-      </Bar>
+      <>
+        <Bar>
+          <Head status={<StatusBadge name={stage.status_name} color={stage.status_color} />} />
+          <p className="text-sm text-success">Закрыт {stage.closed_at ? formatDateTime(stage.closed_at) : ""}</p>
+          {canReopen ? (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => setReopening(true)}
+              className="h-9 w-full text-sm"
+            >
+              Вернуть в работу
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">Редактировать или вернуть может только администратор.</p>
+          )}
+        </Bar>
+
+        <Dialog open={reopening} onOpenChange={setReopening}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="text-base">Вернуть этап в работу</DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!reason.trim()) {
+                  toast.error("Укажите причину возврата");
+                  return;
+                }
+                setStatus.mutate({ to: "in_work", comment: reason.trim() });
+              }}
+            >
+              <Textarea
+                autoFocus
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Почему возвращаем закрытый этап — обязательно"
+                rows={4}
+                className="text-sm"
+              />
+              <div className="flex gap-3">
+                <Button type="submit" disabled={pending} className="h-9 flex-1 text-sm">
+                  Вернуть в работу
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setReopening(false)}
+                  className="h-9 flex-1 text-sm"
+                >
+                  Отмена
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </>
     );
   }
 

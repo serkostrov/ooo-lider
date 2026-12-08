@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { RegistryEntryForm } from "@/components/registry/RegistryEntryForm";
 import { useRegistryEntry, useRegistryJournals } from "@/components/registry/data";
 import { useProfile } from "@/lib/profile";
+import { canAccessRegistry } from "@/lib/permissions";
 
 type EntrySearch = { journal?: string };
 
@@ -23,7 +24,8 @@ function RegistryEntryPage() {
   const { entryId } = Route.useParams();
   const { journal: journalFromSearch } = Route.useSearch();
   const navigate = useNavigate();
-  const { is_admin } = useProfile();
+  const me = useProfile();
+  const allowed = canAccessRegistry(me);
   const isNew = entryId === "new";
   const { data: entry = null, isLoading: entryLoading } = useRegistryEntry(
     isNew ? null : entryId,
@@ -34,18 +36,18 @@ function RegistryEntryPage() {
   const journal = journals.find((j) => j.id === journalId) ?? null;
 
   useEffect(() => {
-    if (!is_admin) void navigate({ to: "/objects" });
-  }, [is_admin, navigate]);
+    if (!allowed) void navigate({ to: "/objects" });
+  }, [allowed, navigate]);
 
   const backToList = () =>
     navigate({
       to: "/registry",
     });
 
-  if (!is_admin) {
+  if (!allowed) {
     return (
       <div className="py-10 text-sm text-muted-foreground">
-        Раздел доступен только администратору и руководителю.{" "}
+        Раздел доступен администратору, руководителю и офис-менеджеру.{" "}
         <Link to="/objects" className="text-primary hover:underline">
           К объектам
         </Link>

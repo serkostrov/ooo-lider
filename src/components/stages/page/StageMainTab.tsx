@@ -162,10 +162,17 @@ export const StageMainTab = forwardRef<
       {stage.description && (
         <p className="whitespace-pre-line text-sm leading-snug text-muted-foreground">{stage.description}</p>
       )}
+      {stage.is_closed && (
+        <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          {is_admin
+            ? "Этап закрыт — можно править карточку или вернуть в работу справа."
+            : "Этап закрыт — править или вернуть может только администратор."}
+        </div>
+      )}
       {stage.return_reason &&
         (stage.status_code === "in_work" || stage.status_code === "not_started") && (
         <div className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm">
-          <span className="font-semibold text-warning">Возвращён на доработку:</span> {stage.return_reason}
+          <span className="font-semibold text-warning">Возвращён:</span> {stage.return_reason}
         </div>
       )}
 

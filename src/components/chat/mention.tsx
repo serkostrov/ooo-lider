@@ -42,8 +42,12 @@ export function highlightComposer(text: string, mentionName: string | null): Rea
       break;
     }
     if (idx > 0) parts.push(<span key={key++}>{rest.slice(0, idx)}</span>);
+    // Без font-medium/padding: иначе ширина чипа ≠ прозрачному textarea и caret «отстаёт».
     parts.push(
-      <span key={key++} className="rounded-sm bg-primary/15 font-medium text-primary">
+      <span
+        key={key++}
+        className="rounded-sm bg-primary/15 text-primary [box-decoration-break:clone] [font:inherit]"
+      >
         {tag}
       </span>,
     );

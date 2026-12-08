@@ -176,8 +176,11 @@ export function buildPerformerFooter(performer: string): Footer {
 }
 
 /**
- * Блок подписи как в образце Word:
- * Директор / М.П. | крупная печать + роспись поверх линии ______ | / ФИО /
+ * Блок подписи: Директор / М.П. | печать + роспись + ______ | / ФИО /
+ *
+ * Печать/подпись — inline (не floating). Плавающие картинки у низа страницы
+ * в Word создают пустую 2-ю страницу (только шапка + «Исполнитель»), хотя на 1-й
+ * всё визуально влезло.
  */
 export function buildDirectorTable(args: {
   director?: string;
@@ -185,7 +188,6 @@ export function buildDirectorTable(args: {
   sign: Uint8Array;
 }): Table {
   const director = args.director ?? LIDER_DIRECTOR;
-  // Пропорции как в АНПИ Интеграл.docx (~3072 / 4546 / 3156).
   const cols = [2850, 4220, 2930] as const;
 
   return new Table({
@@ -194,6 +196,7 @@ export function buildDirectorTable(args: {
     borders: TABLE_NO_BORDERS,
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           new TableCell({
             width: { size: cols[0], type: WidthType.DXA },
@@ -203,7 +206,9 @@ export function buildDirectorTable(args: {
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                spacing: { before: 0, after: 0, line: 276 },
+                keepNext: true,
+                keepLines: true,
+                spacing: { before: 0, after: 200, line: 276 },
                 children: [
                   new TextRun({
                     text: "Директор",
@@ -213,92 +218,10 @@ export function buildDirectorTable(args: {
                   }),
                 ],
               }),
-            ],
-          }),
-          new TableCell({
-            width: { size: cols[1], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 120, bottom: 0, left: 0, right: 0 },
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.LEFT,
-                spacing: { before: 200, after: 0, line: 276 },
-                children: [
-                  new ImageRun({
-                    type: "png",
-                    data: args.stamp,
-                    transformation: { width: 183, height: 174 },
-                    floating: {
-                      horizontalPosition: {
-                        relative: HorizontalPositionRelativeFrom.COLUMN,
-                        offset: -857589,
-                      },
-                      verticalPosition: {
-                        relative: VerticalPositionRelativeFrom.PARAGRAPH,
-                        offset: -514960,
-                      },
-                      allowOverlap: true,
-                      wrap: { type: TextWrappingType.NONE },
-                    },
-                  }),
-                  new ImageRun({
-                    type: "png",
-                    data: args.sign,
-                    transformation: { width: 156, height: 99 },
-                    floating: {
-                      horizontalPosition: {
-                        relative: HorizontalPositionRelativeFrom.COLUMN,
-                        offset: 476250,
-                      },
-                      verticalPosition: {
-                        relative: VerticalPositionRelativeFrom.PARAGRAPH,
-                        offset: -330835,
-                      },
-                      allowOverlap: true,
-                      wrap: { type: TextWrappingType.NONE },
-                    },
-                  }),
-                  new TextRun({
-                    text: "______________________________",
-                    font: "Times New Roman",
-                    size: 28,
-                  }),
-                ],
-              }),
-            ],
-          }),
-          new TableCell({
-            width: { size: cols[2], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 120, bottom: 0, left: 40, right: 0 },
-            children: [
-              new Paragraph({
-                spacing: { before: 200, after: 0, line: 276 },
-                children: [
-                  new TextRun({
-                    text: `/ ${director}/`,
-                    bold: true,
-                    font: "Times New Roman",
-                    size: 28,
-                  }),
-                ],
-              }),
-            ],
-          }),
-        ],
-      }),
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: cols[0], type: WidthType.DXA },
-            borders: NO_BORDERS,
-            margins: { top: 0, bottom: 0, left: 0, right: 40 },
-            children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                spacing: { before: 0, after: 0, line: 276 },
+                keepLines: true,
+                spacing: { before: 400, after: 0, line: 276 },
                 children: [
                   new TextRun({
                     text: "М.П.",
@@ -313,12 +236,68 @@ export function buildDirectorTable(args: {
           new TableCell({
             width: { size: cols[1], type: WidthType.DXA },
             borders: NO_BORDERS,
-            children: [new Paragraph({ children: [] })],
+            verticalAlign: VerticalAlign.CENTER,
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                keepNext: true,
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 240 },
+                children: [
+                  new ImageRun({
+                    type: "png",
+                    data: args.stamp,
+                    transformation: { width: 118, height: 112 },
+                  }),
+                ],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                keepNext: true,
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 120 },
+                children: [
+                  new ImageRun({
+                    type: "png",
+                    data: args.sign,
+                    transformation: { width: 120, height: 76 },
+                  }),
+                ],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 240 },
+                children: [
+                  new TextRun({
+                    text: "______________________________",
+                    font: "Times New Roman",
+                    size: 28,
+                  }),
+                ],
+              }),
+            ],
           }),
           new TableCell({
             width: { size: cols[2], type: WidthType.DXA },
             borders: NO_BORDERS,
-            children: [new Paragraph({ children: [] })],
+            verticalAlign: VerticalAlign.BOTTOM,
+            margins: { top: 0, bottom: 0, left: 40, right: 0 },
+            children: [
+              new Paragraph({
+                keepLines: true,
+                spacing: { before: 0, after: 0, line: 276 },
+                children: [
+                  new TextRun({
+                    text: `/ ${director}/`,
+                    bold: true,
+                    font: "Times New Roman",
+                    size: 28,
+                  }),
+                ],
+              }),
+            ],
           }),
         ],
       }),

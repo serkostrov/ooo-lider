@@ -111,6 +111,10 @@ export function ChatComposer({
 
   const showMention = !!mentionQuery && mentionCandidates.length > 0;
 
+  // Одинаковая типографика у textarea и оверлея — иначе caret визуально «плывёт».
+  const fieldType =
+    "box-border w-full rounded-md border px-3 py-2 text-base leading-5 tracking-normal md:text-sm";
+
   return (
     <div className="relative shrink-0 space-y-2 rounded-md border border-border bg-card p-3">
       {replyTo ? (
@@ -158,7 +162,8 @@ export function ChatComposer({
           ref={highlightRef}
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-transparent bg-transparent px-3 py-2 text-base leading-normal text-foreground md:text-sm",
+            fieldType,
+            "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words border-transparent bg-transparent font-normal text-foreground",
             !text && "opacity-0",
           )}
         >
@@ -179,7 +184,8 @@ export function ChatComposer({
           rows={2}
           placeholder={placeholder}
           className={cn(
-            "relative min-h-[2.75rem] bg-transparent caret-foreground",
+            fieldType,
+            "relative min-h-[2.75rem] resize-none border-input bg-transparent font-normal caret-foreground focus-visible:ring-0",
             text ? "text-transparent" : undefined,
           )}
           style={

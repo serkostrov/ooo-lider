@@ -26,7 +26,7 @@ import {
 import { SortableTh } from "@/components/SortableTh";
 import { DeleteButton, EditSheet, EmptyRow, Field, FormActions, Toolbar, emptyToNull, matches } from "./common";
 import { DirectoryTableSkeleton } from "./DirectorySkeleton";
-import { validateEmployee } from "./rules";
+import { isAllowedEmployeeRoles, validateEmployee } from "./rules";
 
 const KEY = ["dir-profiles"];
 const RESET_KEY = ["password-reset-pending"];
@@ -367,15 +367,23 @@ function EmpForm({
 
   const toggleRole = (code: string) => {
     setSelectedRoles((prev) => {
-      if (prev.includes(code)) {
-        const next = prev.filter((c) => c !== code);
-        return next;
-      }
-      // Микс только сметчик + снабжение; любая другая роль — одна.
-      const combinable = code === "estimator" || code === "supply";
+      if (prev.includes(code)) return prev.filter((c) => c !== code);
+      // Микс: сметчик+снабжение[+прораб]; любая другая роль — одна.
+      const combinable = code === "estimator" || code === "supply" || code === "foreman";
       if (!combinable) return [code];
-      const kept = prev.filter((c) => c === "estimator" || c === "supply");
-      return [...new Set([...kept, code])];
+      const kept = prev.filter((c) => c === "estimator" || c === "supply" || c === "foreman");
+      const next = [...new Set([...kept, code])];
+      if (isAllowedEmployeeRoles(next)) return next;
+      if (code === "foreman") {
+        return kept.includes("estimator") && kept.includes("supply")
+          ? ["estimator", "supply", "foreman"]
+          : ["foreman"];
+      }
+      const es = [...new Set([...kept.filter((c) => c === "estimator" || c === "supply"), code])];
+      if (es.includes("estimator") && es.includes("supply") && kept.includes("foreman")) {
+        return ["estimator", "supply", "foreman"];
+      }
+      return isAllowedEmployeeRoles(es) ? es : [code];
     });
   };
 
@@ -497,7 +505,7 @@ function EmpForm({
       <Field label="Роли" required>
         <div className="space-y-2 rounded-md border border-border p-3">
           <p className="text-xs text-muted-foreground">
-            Обычно одна роль. Исключение: сметчик и снабжение можно вместе.
+            Обычно одна роль. Можно вместе: сметчик+снабжение или сметчик+снабжение+прораб.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {roles.map((r) => {

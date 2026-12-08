@@ -371,12 +371,18 @@ export async function fillLabIntegralDocx(
             ? [
                 spacer(120),
                 new Paragraph({
+                  keepNext: true,
                   spacing: { before: 0, after: 0, line: 240 },
                   children: [run(`Примечание: ${input.note.trim()}`, { size: 20 })],
                 }),
               ]
             : []),
-          spacer(280),
+          // keepNext у спейсера — «шляпа» не отрывается от примечания/таблицы на полстраницы
+          new Paragraph({
+            keepNext: true,
+            spacing: { before: 0, after: 200, line: 240 },
+            children: [],
+          }),
           buildDirectorTable({
             director: LAB_INTEGRAL_DIRECTOR,
             stamp,
