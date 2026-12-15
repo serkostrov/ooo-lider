@@ -44,13 +44,19 @@ export function isRequestOfficeRole(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
-/** Реестр и внешние контакты — админ/руководитель и офис-менеджер. */
+/** Реестр — админ/руководитель и офис-менеджер. */
 export function canAccessRegistry(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
+/**
+ * Внешние контакты — все роли, кроме чистого прораба.
+ * У мультироли (сметчик+снабжение+прораб) доступ есть за счёт не-прорабских ролей.
+ */
 export function canAccessExternalContacts(me: CurrentProfile): boolean {
-  return me.is_admin || hasRole(me, "office");
+  if (me.is_admin) return true;
+  const codes = (me.role_codes.length ? me.role_codes : [me.role_code]).filter(Boolean);
+  return codes.some((c) => c !== "foreman");
 }
 
 function isInitiatorRoleCode(role: string | null | undefined): boolean {

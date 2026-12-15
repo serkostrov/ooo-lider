@@ -32,7 +32,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ProfileContext, useProfile, hasRole, type CurrentProfile } from "@/lib/profile";
-import { isRequestInitiatorRole } from "@/lib/permissions";
+import { canAccessExternalContacts, isRequestInitiatorRole } from "@/lib/permissions";
 import { AUTH_BYPASS, BYPASS_PROFILE, BYPASS_USER_ID } from "@/lib/auth-bypass";
 import { BrandMark } from "@/components/BrandMark";
 import { NotificationsBell } from "@/components/notifications/NotificationsBell";
@@ -202,7 +202,7 @@ const items = [
   { to: "/objects", label: "Объекты", icon: Building2 },
   { to: "/requests", label: "Заявки", icon: ClipboardList, badge: "requests" },
   { to: "/registry", label: "Реестр", icon: BookMarked, adminOnly: true, officeOk: true },
-  { to: "/external-contacts", label: "Внешние контакты", icon: Contact, adminOnly: true, officeOk: true },
+  { to: "/external-contacts", label: "Внешние контакты", icon: Contact, externalContacts: true },
   { to: "/overdue", label: "Просрочено", icon: AlertTriangle, badge: "overdue" },
   { to: "/history", label: "История", icon: History },
   { to: "/directories", label: "Справочники", icon: BookOpen, adminOnly: true },
@@ -470,6 +470,9 @@ function Nav({
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         {items
           .filter((it) => {
+            if ("externalContacts" in it && it.externalContacts) {
+              return canAccessExternalContacts(profile);
+            }
             if (!("adminOnly" in it && it.adminOnly)) return true;
             if (profile.is_admin) return true;
             return "officeOk" in it && it.officeOk && hasRole(profile, "office");
