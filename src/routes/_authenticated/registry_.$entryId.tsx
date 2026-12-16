@@ -6,14 +6,14 @@ import { useRegistryEntry, useRegistryJournals } from "@/components/registry/dat
 import { useProfile } from "@/lib/profile";
 import { canAccessRegistry } from "@/lib/permissions";
 
-type EntrySearch = { journal?: string };
+type EntrySearch = { journal?: string; object?: string };
 
 export const Route = createFileRoute("/_authenticated/registry_/$entryId")({
   component: RegistryEntryPage,
   validateSearch: (search: Record<string, unknown>): EntrySearch => {
-    const raw = search["journal"];
-    if (typeof raw === "string" && raw) return { journal: raw };
-    return {};
+    const journal = typeof search["journal"] === "string" && search["journal"] ? search["journal"] : undefined;
+    const object = typeof search["object"] === "string" && search["object"] ? search["object"] : undefined;
+    return { ...(journal ? { journal } : {}), ...(object ? { object } : {}) };
   },
   head: () => ({
     meta: [{ title: "Запись реестра — Лидер" }],
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/registry_/$entryId")({
 
 function RegistryEntryPage() {
   const { entryId } = Route.useParams();
-  const { journal: journalFromSearch } = Route.useSearch();
+  const { journal: journalFromSearch, object: objectFromSearch } = Route.useSearch();
   const navigate = useNavigate();
   const me = useProfile();
   const allowed = canAccessRegistry(me);
@@ -34,15 +34,23 @@ function RegistryEntryPage() {
 
   const journalId = isNew ? journalFromSearch : entry?.journal_id;
   const journal = journals.find((j) => j.id === journalId) ?? null;
+  const objectId = objectFromSearch ?? entry?.object_id ?? null;
 
   useEffect(() => {
     if (!allowed) void navigate({ to: "/objects" });
   }, [allowed, navigate]);
 
-  const backToList = () =>
-    navigate({
-      to: "/registry",
-    });
+  const backToList = () => {
+    if (objectId) {
+      void navigate({
+        to: "/objects/$id",
+        params: { id: objectId },
+        search: { tab: "registry" },
+      });
+      return;
+    }
+    void navigate({ to: "/registry" });
+  };
 
   if (!allowed) {
     return (
@@ -55,7 +63,16 @@ function RegistryEntryPage() {
     );
   }
 
-  const back = (
+  const back = objectId ? (
+    <Link
+      to="/objects/$id"
+      params={{ id: objectId }}
+      search={{ tab: "registry" }}
+      className="mb-4 inline-flex items-center gap-2 text-sm text-primary hover:underline"
+    >
+      <ArrowLeft className="size-4" /> К реестру объекта
+    </Link>
+  ) : (
     <Link
       to="/registry"
       className="mb-4 inline-flex items-center gap-2 text-sm text-primary hover:underline"
@@ -105,14 +122,16 @@ function RegistryEntryPage() {
         <div className="mb-5" />
       )}
       <RegistryEntryForm
-        key={entry?.id ?? `new-${journalId}`}
+        key={entry?.id ?? `new-${journalId}-${objectFromSearch ?? ""}`}
         journalId={journalId!}
         entry={entry}
+        defaultObjectId={isNew ? (objectFromSearch ?? null) : null}
         onSaved={(id) => {
           if (isNew) {
             void navigate({
               to: "/registry/$entryId",
               params: { entryId: id },
+              search: objectFromSearch ? { object: objectFromSearch } : {},
               replace: true,
             });
           } else {

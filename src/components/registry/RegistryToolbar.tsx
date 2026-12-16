@@ -154,6 +154,8 @@ export function RegistryToolbar({
   filters,
   onChange,
   onAdd,
+  objectId = null,
+  hideObjectFilter = false,
 }: {
   journalId: string;
   journalName: string;
@@ -165,6 +167,9 @@ export function RegistryToolbar({
   filters: RegistryFilterState;
   onChange: (next: RegistryFilterState) => void;
   onAdd?: (() => void) | undefined;
+  /** Срез по объекту — для вкладки реестра на карточке объекта. */
+  objectId?: string | null;
+  hideObjectFilter?: boolean;
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -185,7 +190,8 @@ export function RegistryToolbar({
         j.id === journalId
           ? exportRows
           : filterRegistryEntries(
-              qc.getQueryData<RegistryEntry[]>(["registry-entries", j.id]) ?? [],
+              qc.getQueryData<RegistryEntry[]>(["registry-entries", j.id, objectId ?? null]) ??
+                [],
               { ...filters, search: "" },
             );
       return { name: j.name, fields: sheetFields, rows: sheetRows };
@@ -357,7 +363,7 @@ export function RegistryToolbar({
                 </Select>
               </FilterField>
 
-              {objects.length > 0 ? (
+              {!hideObjectFilter && objects.length > 0 ? (
                 <FilterField label="Объект">
                   <Select
                     value={filters.objectName}

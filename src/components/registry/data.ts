@@ -82,17 +82,21 @@ function mapRegistryEntry(row: RegistryEntryDbRow): RegistryEntry {
 const ENTRY_SELECT =
   "id, journal_id, channel, number, request_id, request_type_id, object_id, counterparty, out_date, out_content, out_doc_path, in_date, in_letter_no, in_content, extra, created_at, updated_at, objects(name), requests(number)";
 
-export function useRegistryEntries(journalId: string | null | undefined) {
+export function useRegistryEntries(
+  journalId: string | null | undefined,
+  objectId?: string | null,
+) {
   return useQuery({
-    queryKey: ["registry-entries", journalId],
+    queryKey: ["registry-entries", journalId, objectId ?? null],
     enabled: !!journalId,
     queryFn: async (): Promise<RegistryEntry[]> => {
-      const { data, error } = await supabase
+      const base = supabase
         .from("registry_entries" as never)
         .select(ENTRY_SELECT)
         .eq("journal_id", journalId!)
-        .is("deleted_at", null)
-        .order("number", { ascending: false });
+        .is("deleted_at", null);
+      const filtered = objectId ? base.eq("object_id", objectId) : base;
+      const { data, error } = await filtered.order("number", { ascending: false });
       if (error) throw error;
       return ((data ?? []) as unknown as RegistryEntryDbRow[]).map(mapRegistryEntry);
     },

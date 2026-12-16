@@ -124,11 +124,14 @@ export function RegistryEntryForm({
   entry,
   onSaved,
   onCancel,
+  defaultObjectId = null,
 }: {
   journalId: string;
   entry: RegistryEntry | null;
   onSaved: (id: string) => void;
   onCancel: () => void;
+  /** При создании с вкладки объекта — сразу привязать к нему. */
+  defaultObjectId?: string | null;
 }) {
   const save = useRegistrySave();
   const { data: fields = [], isLoading: fieldsLoading } = useRegistryJournalFields(journalId);
@@ -243,7 +246,7 @@ export function RegistryEntryForm({
               in_date: byKey("in_date") || null,
               in_letter_no: byKey("in_letter_no"),
               in_content: inContent,
-              object_id: entry?.object_id ?? null,
+              object_id: entry?.object_id ?? defaultObjectId ?? null,
               extra,
             },
             {

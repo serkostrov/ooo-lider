@@ -1,10 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
-import { canCreateAdhocStage, isRequestInitiatorRole } from "@/lib/permissions";
+import {
+  canAccessRegistry,
+  canCreateAdhocStage,
+  isRequestInitiatorRole,
+} from "@/lib/permissions";
+import { ObjectRegistryTab } from "@/components/registry/ObjectRegistryTab";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,7 +30,7 @@ import { ObjectRequestTypeButtons } from "@/components/requests/ObjectQuickCall"
 import { ObjectIdFolderTab } from "@/components/objects/ObjectIdFolderTab";
 import { cn } from "@/lib/utils";
 
-const TABS = ["stages", "requests", "id_folder", "members", "history"] as const;
+const TABS = ["stages", "requests", "registry", "id_folder", "members", "history"] as const;
 type Tab = (typeof TABS)[number];
 
 export const Route = createFileRoute("/_authenticated/objects_/$id")({
@@ -40,11 +45,13 @@ export const Route = createFileRoute("/_authenticated/objects_/$id")({
 
 function ObjectPage() {
   const { id } = Route.useParams();
-  const { tab = "stages", type } = Route.useSearch();
+  const { tab: rawTab = "stages", type } = Route.useSearch();
   const navigate = useNavigate({ from: "/objects/$id" });
   const me = useProfile();
   const { is_admin } = me;
   const allowAdhoc = canCreateAdhocStage(me);
+  const registryOk = canAccessRegistry(me);
+  const tab: Tab = rawTab === "registry" && !registryOk ? "stages" : rawTab;
   /** Стол прораба/ПТО: виды заявок слева + этапы. Админ/офис — прежний экран. */
   const showForemanDesk = isRequestInitiatorRole(me) && !is_admin;
   const { data: o, isLoading } = useObject(id);
@@ -54,6 +61,12 @@ function ObjectPage() {
 
   const go = (next: { tab: Tab; type?: string | undefined }) =>
     navigate({ search: { tab: next.tab, ...(next.type ? { type: next.type } : {}) }, replace: true });
+
+  useEffect(() => {
+    if (rawTab === "registry" && !registryOk) {
+      void navigate({ search: { tab: "stages" }, replace: true });
+    }
+  }, [rawTab, registryOk, navigate]);
 
   const topBar = (actions?: ReactNode) => (
     <div className="flex h-8 items-center gap-2">
@@ -206,6 +219,15 @@ function ObjectPage() {
             </div>
           </div>
         </TabsContent>
+
+        {registryOk ? (
+          <TabsContent
+            value="registry"
+            className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+          >
+            <ObjectRegistryTab objectId={id} />
+          </TabsContent>
+        ) : null}
 
         <TabsContent
           value="id_folder"

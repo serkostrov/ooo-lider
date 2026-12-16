@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 const OBJECT_TABS = [
   { tab: "stages", label: "Этапы", icon: Layers },
   { tab: "requests", label: "Заявки", icon: ClipboardList, badge: "requests" as const },
+  { tab: "registry", label: "Реестр", icon: BookMarked, registryOk: true },
   { tab: "id_folder", label: "Папка ИД", icon: FolderOpen, badge: "id_folder" as const },
   { tab: "members", label: "Участники", icon: Users },
   { tab: "history", label: "История", icon: History },
@@ -274,11 +275,14 @@ function ObjectSubnav({
     isRequestInitiatorRole(me) && !me.is_admin ? "Стол" : "Этапы";
   const tabLabel = (tab: ObjectTab, fallback: string) =>
     tab === "stages" ? stagesLabel : fallback;
+  const visibleObjectTabs = OBJECT_TABS.filter(
+    (sub) => !("registryOk" in sub && sub.registryOk) || canAccessRegistry(me),
+  );
 
   if (collapsed) {
     return (
       <div className="my-1 flex flex-col items-center gap-0.5 py-1">
-        {OBJECT_TABS.map((sub) => {
+        {visibleObjectTabs.map((sub) => {
           const subActive = onStage ? sub.tab === "stages" : activeTab === sub.tab;
           const badgeKey = objectTabBadge(sub);
           const subBadge = badgeKey ? badges[badgeKey] : 0;
@@ -329,11 +333,11 @@ function ObjectSubnav({
         </div>
       </div>
       <ul className="m-0 list-none p-0">
-        {OBJECT_TABS.map((sub, i) => {
+        {visibleObjectTabs.map((sub, i) => {
           const subActive = onStage ? sub.tab === "stages" : activeTab === sub.tab;
           const badgeKey = objectTabBadge(sub);
           const subBadge = badgeKey ? badges[badgeKey] : 0;
-          const last = i === OBJECT_TABS.length - 1;
+          const last = i === visibleObjectTabs.length - 1;
           const label = tabLabel(sub.tab, sub.label);
           return (
             <li key={sub.tab} className="relative pl-3">
