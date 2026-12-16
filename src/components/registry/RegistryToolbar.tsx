@@ -16,6 +16,7 @@ import { REGISTRY_JOURNALS_KEY } from "@/components/directories/registry-journal
 import { mskCurrentYear } from "@/lib/dates";
 import { fieldLabelClass, fieldStackClass } from "@/lib/ui";
 import { Switch } from "@/components/ui/switch";
+import { useObjects } from "@/components/objects/data";
 import {
   useRegistryJournalFields,
   type RegistryEntry,
@@ -26,6 +27,9 @@ import { exportRegistryExcel, printRegistry } from "./exportRegistry";
 
 export type ReplyStatusFilter = "all" | "pending" | "answered";
 export type SourceFilter = "all" | "request" | "manual";
+
+/** Sentinel: записи без привязки к объекту. */
+export const REGISTRY_FILTER_NO_OBJECT = "__none__";
 
 export type RegistryFilterState = {
   search: string;
@@ -99,11 +103,13 @@ export function filterRegistryEntries(
       return false;
     }
 
-    if (
-      filters.objectName !== "all" &&
-      (row.object_name ?? "").trim() !== filters.objectName
-    ) {
-      return false;
+    if (filters.objectName !== "all") {
+      const name = (row.object_name ?? "").trim();
+      if (filters.objectName === REGISTRY_FILTER_NO_OBJECT) {
+        if (name) return false;
+      } else if (name !== filters.objectName) {
+        return false;
+      }
     }
 
     if (!inDateRange(row.out_date, filters.outFrom, filters.outTo)) return false;
@@ -175,6 +181,7 @@ export function RegistryToolbar({
   const [open, setOpen] = useState(false);
   const activeFilterCount = registryActiveFilterCount(filters);
   const { data: fields = [] } = useRegistryJournalFields(journalId);
+  const { data: allObjects = [] } = useObjects();
 
   const exportAllSheets = () => {
     const sheets = journals.map((j) => {
@@ -210,12 +217,21 @@ export function RegistryToolbar({
 
   const objects = useMemo(() => {
     const set = new Set<string>();
+    for (const o of allObjects) {
+      const v = (o.name ?? "").trim();
+      if (v) set.add(v);
+    }
     for (const row of rows) {
       const v = (row.object_name ?? "").trim();
       if (v) set.add(v);
     }
     return [...set].sort((a, b) => a.localeCompare(b, "ru"));
-  }, [rows]);
+  }, [allObjects, rows]);
+
+  const hasUnassignedObject = useMemo(
+    () => rows.some((row) => !(row.object_name ?? "").trim()),
+    [rows],
+  );
 
   const patch = (partial: Partial<RegistryFilterState>) =>
     onChange({ ...filters, ...partial });
@@ -363,7 +379,7 @@ export function RegistryToolbar({
                 </Select>
               </FilterField>
 
-              {!hideObjectFilter && objects.length > 0 ? (
+              {!hideObjectFilter ? (
                 <FilterField label="Объект">
                   <Select
                     value={filters.objectName}
@@ -376,6 +392,11 @@ export function RegistryToolbar({
                       <SelectItem value="all" className="text-sm">
                         Все
                       </SelectItem>
+                      {hasUnassignedObject ? (
+                        <SelectItem value={REGISTRY_FILTER_NO_OBJECT} className="text-sm">
+                          Без объекта
+                        </SelectItem>
+                      ) : null}
                       {objects.map((name) => (
                         <SelectItem key={name} value={name} className="text-sm">
                           {name}

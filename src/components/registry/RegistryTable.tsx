@@ -52,11 +52,14 @@ export function RegistryTable({
   journalId,
   rows,
   groupByYear = false,
+  showObjectColumn = true,
 }: {
   journalId: string;
   rows: RegistryEntry[];
   /** Разделители «—— 202x год ——» между годами (режим «Все годы»). */
   groupByYear?: boolean;
+  /** Отдельная колонка «Объект» (в общем реестре; на вкладке объекта скрыта). */
+  showObjectColumn?: boolean;
 }) {
   const me = useProfile();
   const navigate = useNavigate();
@@ -89,7 +92,8 @@ export function RegistryTable({
     );
   }
 
-  const colSpan = 1 + tableFields.length + 1 + (canEdit ? 1 : 0);
+  const colSpan =
+    1 + tableFields.length + (showObjectColumn ? 1 : 0) + 1 + (canEdit ? 1 : 0);
   const th =
     "px-2 py-2.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
   const td = "px-2 py-2.5 align-middle text-sm";
@@ -134,43 +138,47 @@ export function RegistryTable({
           </td>
         );
       })}
+      {showObjectColumn ? (
+        <td className={cn(tdL, "max-w-[14rem]")}>
+          {row.object_name ? (
+            <span className="line-clamp-2" title={row.object_name}>
+              {row.object_name}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
+        </td>
+      ) : null}
       <td
         className={tdC}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-col items-center gap-1">
-          {row.request_id && row.request_number != null ? (
-            <button
-              type="button"
-              className="text-sm font-medium text-primary underline-offset-2 hover:underline"
-              title={
-                row.out_doc_path
-                  ? "Открыть отправленный бланк"
-                  : "Открыть карточку заявки"
+        {row.request_id && row.request_number != null ? (
+          <button
+            type="button"
+            className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+            title={
+              row.out_doc_path
+                ? "Открыть отправленный бланк"
+                : "Открыть карточку заявки"
+            }
+            onClick={() => {
+              if (row.out_doc_path) {
+                void openFile(row.out_doc_path).catch(showError);
+                return;
               }
-              onClick={() => {
-                if (row.out_doc_path) {
-                  void openFile(row.out_doc_path).catch(showError);
-                  return;
-                }
-                void navigate({
-                  to: "/requests/$requestId",
-                  params: { requestId: row.request_id! },
-                });
-              }}
-            >
-              №{row.request_number}
-            </button>
-          ) : (
-            <span className="text-sm font-medium">вручную</span>
-          )}
-          {row.object_name ? (
-            <span className="line-clamp-2 text-center text-[11px] text-muted-foreground">
-              {row.object_name}
-            </span>
-          ) : null}
-        </div>
+              void navigate({
+                to: "/requests/$requestId",
+                params: { requestId: row.request_id! },
+              });
+            }}
+          >
+            №{row.request_number}
+          </button>
+        ) : (
+          <span className="text-sm font-medium">вручную</span>
+        )}
       </td>
       {canEdit ? (
         <td
@@ -231,6 +239,9 @@ export function RegistryTable({
                 {f.label}
               </th>
             ))}
+            {showObjectColumn ? (
+              <th className={cn(thL, "min-w-[8rem]")}>Объект</th>
+            ) : null}
             <th className={cn(thC, "w-28")}>Заявка</th>
             {canEdit ? <th className={cn(thC, "w-[5.5rem]")} /> : null}
           </tr>

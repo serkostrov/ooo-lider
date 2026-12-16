@@ -131,6 +131,7 @@ function ObjectJournalPanel({
             journalId={journalId}
             rows={filtered}
             groupByYear={filters.showAllYears}
+            showObjectColumn={false}
           />
         </div>
       )}
