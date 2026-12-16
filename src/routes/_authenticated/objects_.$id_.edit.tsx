@@ -332,11 +332,23 @@ function StagesTab({ id }: { id: string }) {
 
   const tops = stages.filter((s) => !s.parent_id);
   const childrenOf = (parentId: string) => stages.filter((s) => s.parent_id === parentId);
-  const onObjectCounts = stages.reduce<Record<string, number>>((acc, s) => {
-    if (!s.template_id) return acc;
-    acc[s.template_id] = (acc[s.template_id] ?? 0) + 1;
+  /** Сколько раз шаблон уже на объекте. Сначала по template_id, иначе по имени (после пересева справочника id могут разъехаться). */
+  const onObjectCounts = (() => {
+    const templateIds = new Set(templates.map((t) => t.id));
+    const byName = new Map(templates.map((t) => [t.name.trim().toLowerCase(), t.id]));
+    const acc: Record<string, number> = {};
+    for (const s of stages) {
+      let tid: string | null = null;
+      if (s.template_id && templateIds.has(s.template_id)) tid = s.template_id;
+      else {
+        const key = s.name.trim().toLowerCase();
+        tid = byName.get(key) ?? null;
+      }
+      if (!tid) continue;
+      acc[tid] = (acc[tid] ?? 0) + 1;
+    }
     return acc;
-  }, {});
+  })();
 
   const exclude = useMutation({
     mutationFn: async ({ stageId, excluded }: { stageId: string; excluded: boolean }) => {
@@ -469,7 +481,7 @@ function StagesTab({ id }: { id: string }) {
               (например 24.1 / 24.2) и при необходимости переименуйте.
             </DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-hidden px-6 py-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
             <StagesPicker
               templates={templates}
               selected={picked}

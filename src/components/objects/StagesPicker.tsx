@@ -85,17 +85,17 @@ export function StagesPicker({
   const noSearchHits = !allEmpty && filtered.length === 0;
 
   return (
-    <div className="flex min-h-0 w-full flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
+    <div className="flex h-full min-h-0 w-full flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
         <ListChecks className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
-          Номера слева — из справочника. На объекте выбранные получат свою нумерацию. Тот же этап можно
-          добавить ещё раз (например «в начале» и «в конце»).
+          Номера слева — из справочника. Тот же этап можно добавить ещё раз.
           {alreadyOnObject > 0 ? (
             <>
               {" "}
-              Уже на объекте отмечено: <span className="font-medium text-foreground">{alreadyOnObject}</span>{" "}
-              шаблонов.
+              Уже на объекте:{" "}
+              <span className="font-semibold text-foreground">{alreadyOnObject}</span> шаблонов — отмечены
+              бейджем.
             </>
           ) : null}
         </p>
@@ -110,7 +110,7 @@ export function StagesPicker({
       </div>
 
       {!allEmpty && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -154,11 +154,12 @@ export function StagesPicker({
           <p className="text-sm text-muted-foreground">Ничего не найдено по запросу «{query.trim()}»</p>
         </div>
       ) : (
-        <div className="max-h-[min(52vh,28rem)] space-y-3 overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
           {groups.map((g) => {
             const ids = g.items.map((t) => t.id);
             const count = ids.filter((id) => sel.has(id)).length;
             const all = count === ids.length && ids.length > 0;
+            const onObjInGroup = ids.filter((id) => (counts[id] ?? 0) > 0).length;
             return (
               <section key={g.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/80 bg-muted/40 px-3.5 py-2.5">
@@ -166,6 +167,7 @@ export function StagesPicker({
                     <h3 className="truncate text-sm font-semibold tracking-tight">{g.name}</h3>
                     <p className="text-[11px] text-muted-foreground">
                       отмечено {count} из {ids.length}
+                      {onObjInGroup > 0 ? ` · уже на объекте ${onObjInGroup}` : null}
                     </p>
                   </div>
                   <Button
@@ -201,7 +203,7 @@ export function StagesPicker({
                             <span className="flex flex-wrap items-center gap-2">
                               <span className="font-medium leading-snug text-foreground">{t.name}</span>
                               {onObj > 0 && (
-                                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
                                   на объекте ×{onObj}
                                 </span>
                               )}
