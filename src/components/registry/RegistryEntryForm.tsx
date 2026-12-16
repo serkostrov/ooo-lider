@@ -10,10 +10,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCustomersShort } from "@/components/objects/data";
+import { useCustomersShort, useObject, useObjects } from "@/components/objects/data";
 import { showError } from "@/lib/format";
 import { mskToday } from "@/lib/dates";
 import { openFile } from "@/lib/files";
+import { fieldLabelClass, fieldStackClass } from "@/lib/ui";
 import { RegistryFieldInput } from "./RegistryFieldInputs";
 import {
   systemValue,
@@ -25,6 +26,7 @@ import {
 
 const NONE = "__none__";
 const ORPHAN = "__orphan__";
+const NO_OBJECT = "__no_object__";
 
 function counterpartyMatchKey(name: string) {
   return name
@@ -136,9 +138,16 @@ export function RegistryEntryForm({
   const save = useRegistrySave();
   const { data: fields = [], isLoading: fieldsLoading } = useRegistryJournalFields(journalId);
   const { data: customers = [] } = useCustomersShort();
+  const { data: objects = [] } = useObjects();
+  const seedObjectId = !entry ? defaultObjectId : null;
+  const { data: seedObject } = useObject(seedObjectId ?? "", { enabled: !!seedObjectId });
   const [values, setValues] = useState<Record<string, string>>({});
+  const [objectId, setObjectId] = useState<string | null>(
+    () => entry?.object_id ?? defaultObjectId ?? null,
+  );
   const fieldsKey = useMemo(() => fields.map((f) => f.id).join(","), [fields]);
   const entryKey = entry?.id ?? "new";
+  const objectLocked = !!defaultObjectId && !entry;
 
   useEffect(() => {
     if (!fieldsKey) return;
@@ -146,11 +155,14 @@ export function RegistryEntryForm({
     for (const f of fields) {
       if (entry) next[f.id] = systemValue(entry, f);
       else if (f.system_key === "out_date") next[f.id] = mskToday();
-      else next[f.id] = "";
+      else if (f.system_key === "counterparty" && seedObject?.customer_name) {
+        next[f.id] = seedObject.customer_name;
+      } else next[f.id] = "";
     }
     setValues(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when entry/fields set changes
-  }, [entryKey, fieldsKey]);
+    setObjectId(entry?.object_id ?? defaultObjectId ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when entry/fields/seed object ready
+  }, [entryKey, fieldsKey, defaultObjectId, seedObject?.customer_name]);
 
   const setField = (f: RegistryJournalField, v: string) => {
     setValues((prev) => ({ ...prev, [f.id]: v }));
@@ -246,7 +258,7 @@ export function RegistryEntryForm({
               in_date: byKey("in_date") || null,
               in_letter_no: byKey("in_letter_no"),
               in_content: inContent,
-              object_id: entry?.object_id ?? defaultObjectId ?? null,
+              object_id: objectId,
               extra,
             },
             {
@@ -259,6 +271,36 @@ export function RegistryEntryForm({
           );
         }}
       >
+        <label className={fieldStackClass}>
+          <span className={fieldLabelClass}>Объект</span>
+          <Select
+            value={objectId ?? NO_OBJECT}
+            disabled={objectLocked}
+            onValueChange={(v) => setObjectId(v === NO_OBJECT ? null : v)}
+          >
+            <SelectTrigger className="h-9 w-full text-sm">
+              <SelectValue placeholder="Не привязан" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_OBJECT} className="text-sm">
+                Не привязан
+              </SelectItem>
+              {objects.map((o) => (
+                <SelectItem key={o.id} value={o.id} className="text-sm">
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {objectLocked ? (
+            <span className="text-xs text-muted-foreground">Привязка с вкладки объекта</span>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Без объекта запись не попадёт во вкладку «Реестр» на карточке объекта
+            </span>
+          )}
+        </label>
+
         {groupRegistryFields(fields).map((group, gi) =>
           group.kind === "row" ? (
             <div key={`row-${gi}`} className="grid gap-3 sm:grid-cols-2">
