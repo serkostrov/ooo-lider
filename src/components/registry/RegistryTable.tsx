@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatDate, showError } from "@/lib/format";
 import { openFile } from "@/lib/files";
+import { canAccessRegistry } from "@/lib/permissions";
 import { useProfile } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import {
@@ -57,9 +58,9 @@ export function RegistryTable({
   /** Разделители «—— 202x год ——» между годами (режим «Все годы»). */
   groupByYear?: boolean;
 }) {
-  const { is_admin } = useProfile();
+  const me = useProfile();
   const navigate = useNavigate();
-  const canEdit = is_admin;
+  const canEdit = canAccessRegistry(me);
   const del = useRegistryDelete();
   const { data: fields = [] } = useRegistryJournalFields(journalId);
 

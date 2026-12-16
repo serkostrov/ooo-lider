@@ -44,9 +44,9 @@ export function isRequestOfficeRole(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
-/** Реестр — админ/руководитель и офис-менеджер. */
+/** Реестр — админ/руководитель, офис-менеджер и ПТО. */
 export function canAccessRegistry(me: CurrentProfile): boolean {
-  return me.is_admin || hasRole(me, "office");
+  return me.is_admin || hasRole(me, "office") || hasRole(me, "pto");
 }
 
 /**
