@@ -15,7 +15,7 @@ export { isValidEmail, looksLikeEmailField } from "@/lib/validation";
 
 const EMPTY = "__empty";
 
-const controlClass = "h-9 w-full text-sm";
+const controlClass = "h-8 w-full text-sm";
 const numberClass = cn(
   controlClass,
   "tabular-nums",
@@ -51,7 +51,7 @@ export function FieldInput({
         <DateField
           value={typeof value === "string" ? value : ""}
           onChange={(ymd) => onChange(ymd || null)}
-          className="w-full max-w-[11.5rem]"
+          className="h-8 w-full max-w-[11.5rem]"
           {...(disabled ? { disabled: true } : {})}
         />
       );
@@ -60,7 +60,7 @@ export function FieldInput({
         <TimeField
           value={typeof value === "string" ? value : ""}
           onChange={(hm) => onChange(hm || null)}
-          className="w-full max-w-[11.5rem]"
+          className="h-8 w-full max-w-[11.5rem]"
           {...(disabled ? { disabled: true } : {})}
         />
       );
@@ -90,17 +90,17 @@ export function FieldInput({
       return (
         <Textarea
           disabled={disabled}
-          rows={3}
+          rows={2}
           value={typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)}
           onChange={(e) => onChange(e.target.value)}
-          className="min-h-[5.5rem] w-full resize-y text-sm"
+          className="min-h-[3.5rem] w-full resize-y text-sm"
         />
       );
     case "picket_range":
       return <PicketRangeInput value={value} onChange={onChange} disabled={disabled ?? false} />;
     case "checkbox":
       return (
-        <label className="flex h-9 items-center gap-3 text-sm">
+        <label className="flex h-8 items-center gap-3 text-sm">
           <Checkbox
             className="size-4"
             disabled={disabled}
@@ -175,7 +175,7 @@ function PicketRangeInput({
   const len = picketLength(r);
 
   const cell = (side: "from" | "to", caption: string) => (
-    <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-card/60 px-3 py-2.5 ring-1 ring-border/70">
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-md bg-card/60 px-2.5 py-2 ring-1 ring-border/70">
       <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</span>
       <div className="flex items-center gap-2">
         <span className="shrink-0 text-sm font-medium text-muted-foreground">ПК</span>

@@ -114,16 +114,27 @@ function RequestCard() {
   const [saving, setSaving] = useState(false);
   const [resultText, setResultText] = useState("");
   const dirty = dirtyInitiator || dirtyOffice;
+  /** Чтобы авто-режим редактирования не переоткрывался после «Отмена». */
+  const autoEditApplied = useRef<string | null>(null);
 
   useEffect(() => {
-    setEditing(false);
     setDirtyInitiator(false);
     setDirtyOffice(false);
+    autoEditApplied.current = null;
   }, [requestId]);
 
   useEffect(() => {
     setResultText(r?.result_text ?? "");
   }, [r?.id, r?.result_text]);
+
+  // Новая заявка у прораба/ПТО — сразу поля на ввод, без «Заполнить».
+  useEffect(() => {
+    if (!r || autoEditApplied.current === r.id) return;
+    const canInit =
+      isRequestInitiatorRole(me) && (r.status === "new" || r.status === "rework");
+    autoEditApplied.current = r.id;
+    setEditing(r.status === "new" && canInit);
+  }, [r, me]);
 
   const onDirtyInitiator = useCallback((d: boolean) => setDirtyInitiator(d), []);
   const onDirtyOffice = useCallback((d: boolean) => setDirtyOffice(d), []);
@@ -235,6 +246,8 @@ function RequestCard() {
   const initiatorReadOnly = !editing || !canEditInitiator;
   const officeReadOnly = !editing || !canEditOffice;
   const filesReadOnly = !editing || !canEditFiles;
+  /** Прораб/ПТО не заполняют офис и результат — блоки не показываем. Админ/офис видят. */
+  const showOfficeSections = isRequestOfficeRole(me);
   const editableFields = [
     ...(canEditInitiator ? initiatorFields.filter((f) => f.field_type !== "file") : []),
     ...(canEditOffice ? officeFields.filter((f) => f.field_type !== "file") : []),
@@ -326,7 +339,7 @@ function RequestCard() {
             />
           </div>
 
-          <TabsContent value="work" className="mt-5 space-y-8">
+          <TabsContent value="work" className="mt-5 space-y-4">
             {initiatorFields.length === 0 && orphan.length === 0 ? (
               <p className="text-sm text-muted-foreground">У этого вида заявки нет полей прораба</p>
             ) : (
@@ -345,7 +358,7 @@ function RequestCard() {
               />
             )}
 
-            {officeFields.length > 0 && (
+            {showOfficeSections && officeFields.length > 0 && (
               <RequestFieldsBlock
                 ref={officeRef}
                 title="Данные офис-менеджера"
@@ -361,41 +374,43 @@ function RequestCard() {
               />
             )}
 
-            <section className={cn(panelClass, "p-5 sm:p-6")}>
-              <header className="mb-5">
-                <h2 className="text-base font-semibold tracking-tight">Результат</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {resultEditable
-                    ? "Укажите результат или номер протокола перед нажатием «Исполнено»."
-                    : r.status === "done"
-                      ? "Зафиксирован при исполнении заявки."
-                      : "Заполняется офисом на шаге «Принята заказчиком» перед «Исполнена»."}
-                </p>
-              </header>
-              {resultEditable ? (
-                <Field label="Результат / номер протокола">
-                  <Input
-                    value={resultText}
-                    onChange={(e) => setResultText(e.target.value)}
-                    placeholder="Например, № протокола"
-                    className="h-9 max-w-md text-sm"
-                  />
-                </Field>
-              ) : (
-                <div className={fieldStackClass}>
-                  <dt className={fieldLabelClass}>Результат / номер протокола</dt>
-                  <dd className="text-sm">
-                    {r.result_text?.trim() ? (
-                      r.result_text
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </dd>
-                </div>
-              )}
-            </section>
+            {showOfficeSections ? (
+              <section className={cn(panelClass, "p-3 sm:p-4")}>
+                <header className="mb-3">
+                  <h2 className="text-sm font-semibold tracking-tight sm:text-base">Результат</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                    {resultEditable
+                      ? "Укажите результат или номер протокола перед нажатием «Исполнено»."
+                      : r.status === "done"
+                        ? "Зафиксирован при исполнении заявки."
+                        : "Заполняется офисом на шаге «Принята заказчиком» перед «Исполнена»."}
+                  </p>
+                </header>
+                {resultEditable ? (
+                  <Field label="Результат / номер протокола">
+                    <Input
+                      value={resultText}
+                      onChange={(e) => setResultText(e.target.value)}
+                      placeholder="Например, № протокола"
+                      className="h-8 max-w-md text-sm"
+                    />
+                  </Field>
+                ) : (
+                  <div className={fieldStackClass}>
+                    <dt className={cn(fieldLabelClass, "text-xs")}>Результат / номер протокола</dt>
+                    <dd className="text-sm">
+                      {r.result_text?.trim() ? (
+                        r.result_text
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </dd>
+                  </div>
+                )}
+              </section>
+            ) : null}
 
-            <section className="space-y-3 border-t border-border pt-6">
+            <section className="space-y-3 border-t border-border pt-4">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-base font-semibold tracking-tight">
                   Файлы

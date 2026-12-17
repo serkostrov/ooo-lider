@@ -178,7 +178,7 @@ export const RequestFieldsBlock = forwardRef<
 
   const renderEditGrid = (list: RequestField[]) =>
     list.length === 0 ? null : (
-      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((f) => (
           <div key={f.id} className={colSpan(f.field_type)}>
             <Field label={labelOf(f)} required={isReq(f)}>
@@ -191,14 +191,14 @@ export const RequestFieldsBlock = forwardRef<
 
   const renderReadGrid = (list: RequestField[]) =>
     list.length === 0 ? null : (
-      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((f) => {
           const v = initial[f.id];
           const empty = isEmptyValue(v);
           const req = isReq(f);
           return (
-            <div key={f.id} className={cn(fieldStackClass, colSpan(f.field_type))}>
-              <dt className={fieldLabelClass}>
+            <div key={f.id} className={cn("flex flex-col gap-1", colSpan(f.field_type))}>
+              <dt className={cn(fieldLabelClass, "text-xs")}>
                 {labelOf(f)}
                 {req && <span className="text-destructive"> *</span>}
               </dt>
@@ -221,12 +221,12 @@ export const RequestFieldsBlock = forwardRef<
     conditional.length === 0 ? null : (
       <div
         className={cn(
-          "rounded-lg border border-dashed border-border/80 bg-muted/20 p-4 sm:p-5",
-          visibleConditional.length === 0 && "flex min-h-[7.5rem] items-center justify-center",
+          "rounded-md border border-dashed border-border/80 bg-muted/20 p-3",
+          visibleConditional.length === 0 && "flex min-h-[4.5rem] items-center justify-center",
         )}
       >
         {visibleConditional.length === 0 ? (
-          <p className="max-w-md text-center text-sm text-muted-foreground">
+          <p className="max-w-md text-center text-xs text-muted-foreground">
             {controllerLabel
               ? `Для появления дополнительных полей выберите «${controllerLabel}»`
               : "Для появления дополнительных полей заполните условие выше"}
@@ -240,23 +240,23 @@ export const RequestFieldsBlock = forwardRef<
     );
 
   return (
-    <section className={cn(panelClass, "p-5 sm:p-6")}>
-      <header className="mb-5">
-        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-        {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
+    <section className={cn(panelClass, "p-3 sm:p-4")}>
+      <header className="mb-3">
+        <h2 className="text-sm font-semibold tracking-tight sm:text-base">{title}</h2>
+        {hint && <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{hint}</p>}
       </header>
 
-      <div className="space-y-5">
+      <div className="space-y-3">
         {readOnly ? renderReadGrid(before) : renderEditGrid(before)}
         {conditionalZone}
         {readOnly ? renderReadGrid(after) : renderEditGrid(after)}
       </div>
 
       {orphanValues.length > 0 && (
-        <dl className="mt-5 grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-2 xl:grid-cols-3">
+        <dl className="mt-3 grid gap-x-4 gap-y-3 border-t border-border pt-3 sm:grid-cols-2 xl:grid-cols-3">
           {orphanValues.map((v) => (
-            <div key={v.field_id} className={fieldStackClass}>
-              <dt className={fieldLabelClass}>{v.label} (поле больше не используется)</dt>
+            <div key={v.field_id} className="flex flex-col gap-1">
+              <dt className={cn(fieldLabelClass, "text-xs")}>{v.label} (поле больше не используется)</dt>
               <dd className="whitespace-pre-line text-sm">{formatValue(v.field_type, v.value)}</dd>
             </div>
           ))}
