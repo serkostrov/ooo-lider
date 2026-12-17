@@ -49,6 +49,11 @@ export function canAccessRegistry(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office") || hasRole(me, "pto");
 }
 
+/** Какие журналы показывать на вкладке реестра объекта — админ и офис. */
+export function canConfigureObjectRegistry(me: CurrentProfile): boolean {
+  return me.is_admin || hasRole(me, "office");
+}
+
 /**
  * Внешние контакты — все роли, кроме чистого прораба.
  * У мультироли (сметчик+снабжение+прораб) доступ есть за счёт не-прорабских ролей.

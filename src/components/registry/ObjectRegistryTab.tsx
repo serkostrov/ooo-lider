@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Settings2 } from "lucide-react";
+import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { canAccessRegistry } from "@/lib/permissions";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { canAccessRegistry, canConfigureObjectRegistry } from "@/lib/permissions";
 import { useProfile } from "@/lib/profile";
 import { mskCurrentYear } from "@/lib/dates";
+import { showError } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RegistryTable } from "./RegistryTable";
 import {
@@ -14,8 +20,10 @@ import {
   type RegistryFilterState,
 } from "./RegistryToolbar";
 import {
+  useObjectRegistryHiddenJournals,
   useRegistryEntries,
   useRegistryJournals,
+  useSetObjectRegistryHiddenJournals,
   type RegistryJournal,
 } from "./data";
 
@@ -52,6 +60,73 @@ function JournalTabLabel({
       {name}
       <CountPill count={count} />
     </span>
+  );
+}
+
+function ObjectJournalVisibilitySettings({
+  objectId,
+  journals,
+  hiddenIds,
+}: {
+  objectId: string;
+  journals: RegistryJournal[];
+  hiddenIds: string[];
+}) {
+  const save = useSetObjectRegistryHiddenJournals(objectId);
+  const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds]);
+
+  const toggle = (journalId: string, visible: boolean) => {
+    const next = new Set(hidden);
+    if (visible) next.delete(journalId);
+    else next.add(journalId);
+    if (next.size >= journals.length) {
+      toast.error("Оставьте хотя бы один журнал видимым");
+      return;
+    }
+    save.mutate([...next], {
+      onSuccess: () => toast.success("Сохранено"),
+      onError: showError,
+    });
+  };
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-8 shrink-0"
+          title="Журналы на этом объекте"
+          aria-label="Журналы на этом объекте"
+        >
+          <Settings2 className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-3">
+        <p className="mb-2 text-sm font-medium">Журналы на объекте</p>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Скрытые вкладки не показываются здесь. Общий реестр и записи не меняются.
+        </p>
+        <ul className="space-y-2">
+          {journals.map((j) => {
+            const checked = !hidden.has(j.id);
+            return (
+              <li key={j.id}>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                  <Checkbox
+                    checked={checked}
+                    disabled={save.isPending}
+                    onCheckedChange={(v) => toggle(j.id, v === true)}
+                  />
+                  <span className="min-w-0 flex-1 leading-snug">{j.name}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -144,15 +219,24 @@ export function ObjectRegistryTab({ objectId }: { objectId: string }) {
   const me = useProfile();
   const allowed = canAccessRegistry(me);
   const canEdit = allowed;
+  const canConfigure = canConfigureObjectRegistry(me);
   const { data: journals = [], isLoading } = useRegistryJournals(true);
+  const { data: hiddenIds = [], isLoading: hiddenLoading } =
+    useObjectRegistryHiddenJournals(objectId);
   const [tab, setTab] = useState("");
 
+  const visibleJournals = useMemo(() => {
+    const hidden = new Set(hiddenIds);
+    const filtered = journals.filter((j) => !hidden.has(j.id));
+    return filtered.length > 0 ? filtered : journals;
+  }, [journals, hiddenIds]);
+
   useEffect(() => {
-    if (!tab && journals[0]) setTab(journals[0].id);
-    if (tab && journals.length && !journals.some((j) => j.id === tab)) {
-      setTab(journals[0]?.id ?? "");
+    if (!tab && visibleJournals[0]) setTab(visibleJournals[0].id);
+    if (tab && visibleJournals.length && !visibleJournals.some((j) => j.id === tab)) {
+      setTab(visibleJournals[0]?.id ?? "");
     }
-  }, [journals, tab]);
+  }, [visibleJournals, tab]);
 
   if (!allowed) {
     return (
@@ -165,7 +249,7 @@ export function ObjectRegistryTab({ objectId }: { objectId: string }) {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || hiddenLoading) {
     return <p className="text-sm text-muted-foreground">Загрузка журналов…</p>;
   }
 
@@ -183,18 +267,27 @@ export function ObjectRegistryTab({ objectId }: { objectId: string }) {
       onValueChange={setTab}
       className="flex h-full min-h-0 flex-col gap-3 overflow-hidden"
     >
-      <TabsList
-        className={cn(
-          "inline-flex h-auto w-fit max-w-full shrink-0 flex-wrap justify-start gap-0.5 rounded-md border border-border bg-muted/40 p-0.5",
-        )}
-      >
-        {journals.map((j) => (
-          <TabsTrigger key={j.id} value={j.id} className={cn(tabTriggerClass, "group")}>
-            <JournalTabLabel journalId={j.id} objectId={objectId} name={j.name} />
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {journals.map((j) => (
+      <div className="flex shrink-0 flex-wrap items-start gap-2">
+        <TabsList
+          className={cn(
+            "inline-flex h-auto w-fit max-w-full flex-wrap justify-start gap-0.5 rounded-md border border-border bg-muted/40 p-0.5",
+          )}
+        >
+          {visibleJournals.map((j) => (
+            <TabsTrigger key={j.id} value={j.id} className={cn(tabTriggerClass, "group")}>
+              <JournalTabLabel journalId={j.id} objectId={objectId} name={j.name} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {canConfigure ? (
+          <ObjectJournalVisibilitySettings
+            objectId={objectId}
+            journals={journals}
+            hiddenIds={hiddenIds}
+          />
+        ) : null}
+      </div>
+      {visibleJournals.map((j) => (
         <TabsContent
           key={j.id}
           value={j.id}
@@ -203,7 +296,7 @@ export function ObjectRegistryTab({ objectId }: { objectId: string }) {
           <ObjectJournalPanel
             journalId={j.id}
             journalName={j.name}
-            journals={journals}
+            journals={visibleJournals}
             objectId={objectId}
             canEdit={canEdit}
           />

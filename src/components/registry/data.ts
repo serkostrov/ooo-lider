@@ -82,6 +82,40 @@ function mapRegistryEntry(row: RegistryEntryDbRow): RegistryEntry {
 const ENTRY_SELECT =
   "id, journal_id, channel, number, request_id, request_type_id, object_id, counterparty, out_date, out_content, out_doc_path, in_date, in_letter_no, in_content, extra, created_at, updated_at, objects(name), requests(number)";
 
+const OBJECT_HIDDEN_JOURNALS_KEY = ["object-registry-hidden-journals"] as const;
+
+/** Журналы, скрытые на вкладке реестра этого объекта. */
+export function useObjectRegistryHiddenJournals(objectId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...OBJECT_HIDDEN_JOURNALS_KEY, objectId ?? null],
+    enabled: !!objectId,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase
+        .from("object_registry_hidden_journals" as never)
+        .select("journal_id")
+        .eq("object_id", objectId!);
+      if (error) throw error;
+      return ((data ?? []) as { journal_id: string }[]).map((r) => r.journal_id);
+    },
+  });
+}
+
+export function useSetObjectRegistryHiddenJournals(objectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (journalIds: string[]) => {
+      const { error } = await supabase.rpc("object_set_registry_hidden_journals" as never, {
+        p_object_id: objectId,
+        p_journal_ids: journalIds,
+      } as never);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...OBJECT_HIDDEN_JOURNALS_KEY, objectId] });
+    },
+  });
+}
+
 export function useRegistryEntries(
   journalId: string | null | undefined,
   objectId?: string | null,
