@@ -1,12 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { RequestsList } from "@/components/requests/RequestsList";
 import { PageFrame } from "@/components/PageFrame";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useProfile } from "@/lib/profile";
-import { canCreateRequest } from "@/lib/permissions";
+import { canAccessRequestsList, canCreateRequest } from "@/lib/permissions";
 import { useRequestTypes } from "@/components/directories/request-types/data";
 
 export const Route = createFileRoute("/_authenticated/requests")({
@@ -21,9 +21,26 @@ export const Route = createFileRoute("/_authenticated/requests")({
 
 function RequestsPage() {
   const me = useProfile();
+  const navigate = useNavigate();
+  const allowed = canAccessRequestsList(me);
   const { data: types = [] } = useRequestTypes();
   const [createOpen, setCreateOpen] = useState(false);
   const allowCreate = canCreateRequest(me);
+
+  useEffect(() => {
+    if (!allowed) void navigate({ to: "/objects" });
+  }, [allowed, navigate]);
+
+  if (!allowed) {
+    return (
+      <div className="py-10 text-sm text-muted-foreground">
+        Общий список заявок для ПТО скрыт — работайте с заявками на карточке объекта.{" "}
+        <Link to="/objects" className="text-primary hover:underline">
+          К объектам
+        </Link>
+      </div>
+    );
+  }
   const supplyTypeId = useMemo(
     () =>
       me.role_codes.includes("supply") || me.role_code === "supply"

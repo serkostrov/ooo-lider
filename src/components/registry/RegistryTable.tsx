@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatDate, showError } from "@/lib/format";
 import { openFile } from "@/lib/files";
-import { canAccessRegistry } from "@/lib/permissions";
+import { canAccessObjectRegistry } from "@/lib/permissions";
 import { useProfile } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import {
@@ -63,7 +63,7 @@ export function RegistryTable({
 }) {
   const me = useProfile();
   const navigate = useNavigate();
-  const canEdit = canAccessRegistry(me);
+  const canEdit = canAccessObjectRegistry(me);
   const del = useRegistryDelete();
   const { data: fields = [] } = useRegistryJournalFields(journalId);
 

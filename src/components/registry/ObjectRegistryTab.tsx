@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { canAccessRegistry, canConfigureObjectRegistry } from "@/lib/permissions";
+import { canAccessObjectRegistry, canConfigureObjectRegistry } from "@/lib/permissions";
 import { useProfile } from "@/lib/profile";
 import { mskCurrentYear } from "@/lib/dates";
 import { showError } from "@/lib/format";
@@ -217,7 +217,7 @@ function ObjectJournalPanel({
 /** Реестр исходящих/входящих, только записи этого объекта. */
 export function ObjectRegistryTab({ objectId }: { objectId: string }) {
   const me = useProfile();
-  const allowed = canAccessRegistry(me);
+  const allowed = canAccessObjectRegistry(me);
   const canEdit = allowed;
   const canConfigure = canConfigureObjectRegistry(me);
   const { data: journals = [], isLoading } = useRegistryJournals(true);
@@ -241,10 +241,7 @@ export function ObjectRegistryTab({ objectId }: { objectId: string }) {
   if (!allowed) {
     return (
       <p className="py-6 text-sm text-muted-foreground">
-        Реестр объекта доступен администратору, руководителю, офис-менеджеру и ПТО.{" "}
-        <Link to="/registry" className="text-primary hover:underline">
-          Общий реестр
-        </Link>
+        Реестр объекта доступен администратору, руководителю, офис-менеджеру и ПТО.
       </p>
     );
   }

@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { RegistryEntryForm } from "@/components/registry/RegistryEntryForm";
 import { useRegistryEntry, useRegistryJournals } from "@/components/registry/data";
 import { useProfile } from "@/lib/profile";
-import { canAccessRegistry } from "@/lib/permissions";
+import { canAccessObjectRegistry } from "@/lib/permissions";
 
 type EntrySearch = { journal?: string; object?: string };
 
@@ -25,7 +25,7 @@ function RegistryEntryPage() {
   const { journal: journalFromSearch, object: objectFromSearch } = Route.useSearch();
   const navigate = useNavigate();
   const me = useProfile();
-  const allowed = canAccessRegistry(me);
+  const allowed = canAccessObjectRegistry(me);
   const isNew = entryId === "new";
   const { data: entry = null, isLoading: entryLoading } = useRegistryEntry(
     isNew ? null : entryId,

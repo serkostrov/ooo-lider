@@ -34,7 +34,9 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ProfileContext, useProfile, hasRole, type CurrentProfile } from "@/lib/profile";
 import {
   canAccessExternalContacts,
+  canAccessObjectRegistry,
   canAccessRegistry,
+  canAccessRequestsList,
   isRequestInitiatorRole,
 } from "@/lib/permissions";
 import { AUTH_BYPASS, BYPASS_PROFILE, BYPASS_USER_ID } from "@/lib/auth-bypass";
@@ -205,7 +207,7 @@ function useNewRequestsCount() {
 const items = [
   { to: "/director", label: "Панель управления", icon: LayoutDashboard, adminOnly: true },
   { to: "/objects", label: "Объекты", icon: Building2 },
-  { to: "/requests", label: "Заявки", icon: ClipboardList, badge: "requests" },
+  { to: "/requests", label: "Заявки", icon: ClipboardList, badge: "requests", requestsList: true },
   { to: "/registry", label: "Реестр", icon: BookMarked, registry: true },
   { to: "/external-contacts", label: "Внешние контакты", icon: Contact, externalContacts: true },
   { to: "/overdue", label: "Просрочено", icon: AlertTriangle, badge: "overdue" },
@@ -276,7 +278,7 @@ function ObjectSubnav({
   const tabLabel = (tab: ObjectTab, fallback: string) =>
     tab === "stages" ? stagesLabel : fallback;
   const visibleObjectTabs = OBJECT_TABS.filter(
-    (sub) => !("registryOk" in sub && sub.registryOk) || canAccessRegistry(me),
+    (sub) => !("registryOk" in sub && sub.registryOk) || canAccessObjectRegistry(me),
   );
 
   if (collapsed) {
@@ -479,6 +481,7 @@ function Nav({
         {items
           .filter((it) => {
             if ("registry" in it && it.registry) return canAccessRegistry(profile);
+            if ("requestsList" in it && it.requestsList) return canAccessRequestsList(profile);
             if ("externalContacts" in it && it.externalContacts) {
               return canAccessExternalContacts(profile);
             }

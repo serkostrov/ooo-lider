@@ -174,7 +174,7 @@ function RegistryPage() {
   if (!allowed) {
     return (
       <div className="py-10 text-sm text-muted-foreground">
-        Раздел доступен администратору, руководителю, офис-менеджеру и ПТО.{" "}
+        Раздел доступен администратору, руководителю и офис-менеджеру.{" "}
         <Link to="/objects" className="text-primary hover:underline">
           К объектам
         </Link>

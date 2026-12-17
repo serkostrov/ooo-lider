@@ -5,7 +5,7 @@ import { ArrowLeft, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
 import {
-  canAccessRegistry,
+  canAccessObjectRegistry,
   canCreateAdhocStage,
   isRequestInitiatorRole,
 } from "@/lib/permissions";
@@ -50,7 +50,7 @@ function ObjectPage() {
   const me = useProfile();
   const { is_admin } = me;
   const allowAdhoc = canCreateAdhocStage(me);
-  const registryOk = canAccessRegistry(me);
+  const registryOk = canAccessObjectRegistry(me);
   const tab: Tab = rawTab === "registry" && !registryOk ? "stages" : rawTab;
   /** Стол прораба/ПТО: виды заявок слева + этапы. Админ/офис — прежний экран. */
   const showForemanDesk = isRequestInitiatorRole(me) && !is_admin;

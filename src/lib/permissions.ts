@@ -44,14 +44,32 @@ export function isRequestOfficeRole(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
-/** Реестр — админ/руководитель, офис-менеджер и ПТО. */
+/**
+ * Общий реестр (/registry) — админ/руководитель и офис-менеджер.
+ * ПТО работает только с реестром на карточке объекта.
+ */
 export function canAccessRegistry(me: CurrentProfile): boolean {
+  return me.is_admin || hasRole(me, "office");
+}
+
+/** Реестр на объекте — админ/руководитель, офис и ПТО. */
+export function canAccessObjectRegistry(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office") || hasRole(me, "pto");
 }
 
 /** Какие журналы показывать на вкладке реестра объекта — админ и офис. */
 export function canConfigureObjectRegistry(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
+}
+
+/**
+ * Общий раздел «Заявки» (/requests) — без ПТО.
+ * ПТО создаёт и ведёт заявки с карточки объекта.
+ */
+export function canAccessRequestsList(me: CurrentProfile): boolean {
+  if (me.is_admin || hasRole(me, "office")) return true;
+  if (hasRole(me, "pto")) return false;
+  return true;
 }
 
 /**
