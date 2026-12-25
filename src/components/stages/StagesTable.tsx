@@ -104,7 +104,10 @@ const STAGE_GETTERS: Record<StageSort, (s: ObjectStage) => unknown> = {
 
 /** Топ-уровень + дети сразу под родителем (DFS по sort). */
 export function flattenStagesHierarchy(stages: ObjectStage[]): ObjectStage[] {
-  const tops = stages.filter((s) => !s.parent_id).sort((a, b) => a.sort - b.sort || a.number - b.number);
+  const ids = new Set(stages.map((stage) => stage.id));
+  const tops = stages
+    .filter((stage) => !stage.parent_id || !ids.has(stage.parent_id))
+    .sort((a, b) => a.sort - b.sort || a.number - b.number);
   const out: ObjectStage[] = [];
   for (const t of tops) {
     out.push(t);
@@ -120,7 +123,10 @@ export function flattenStagesHierarchy(stages: ObjectStage[]): ObjectStage[] {
 /** Скрыть подэтапы свёрнутых родителей. */
 export function hideCollapsedChildren(stages: ObjectStage[], collapsed: Set<string>): ObjectStage[] {
   if (collapsed.size === 0) return stages;
-  return stages.filter((s) => !s.parent_id || !collapsed.has(s.parent_id));
+  const ids = new Set(stages.map((stage) => stage.id));
+  return stages.filter(
+    (stage) => !stage.parent_id || !ids.has(stage.parent_id) || !collapsed.has(stage.parent_id),
+  );
 }
 
 /** Сколько прямых детей у каждого этапа в списке. */
@@ -200,11 +206,21 @@ export function StagesTable({
     showExcluded: false,
   });
   const [closedOpen, setClosedOpen] = useState(false);
-  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => new Set());
+  const [expandedParents, setExpandedParents] = useState<Set<string>>(() => new Set());
+  const collapsedParents = useMemo(
+    () => {
+      const collapsed = new Set<string>();
+      for (const { parent_id } of stages) {
+        if (parent_id && !expandedParents.has(parent_id)) collapsed.add(parent_id);
+      }
+      return collapsed;
+    },
+    [stages, expandedParents],
+  );
   const { sort, toggle } = useTableSort<StageSort>(null, { storageKey: "lider.table_sort.stages" });
 
   const toggleCollapsed = (parentId: string) => {
-    setCollapsedParents((prev) => {
+    setExpandedParents((prev) => {
       const next = new Set(prev);
       if (next.has(parentId)) next.delete(parentId);
       else next.add(parentId);

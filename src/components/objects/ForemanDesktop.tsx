@@ -41,6 +41,7 @@ export function ForemanDesktop({
           />
         </div>
         <StagesTable
+          key={objectId}
           objectId={objectId}
           chromeHost={chromeHost}
           toolbar={(visible) => <StagesExport objectName={objectName} stages={visible} />}

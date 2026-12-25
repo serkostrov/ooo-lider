@@ -90,7 +90,7 @@ function ObjectPage() {
           {topBar()}
           <ObjectHeaderSkeleton />
         </div>
-        <StagesTable objectId={id} />
+        <StagesTable key={id} objectId={id} />
       </div>
     );
   }
@@ -181,6 +181,7 @@ function ObjectPage() {
                 </div>
               ) : (
                 <StagesTable
+                  key={id}
                   objectId={id}
                   chromeHost={tab === "stages" && stagesLayout === "table" ? tabChromeHost : null}
                   toolbar={(visible) => <StagesExport objectName={o.name} stages={visible} />}

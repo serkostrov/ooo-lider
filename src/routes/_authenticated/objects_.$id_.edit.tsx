@@ -34,7 +34,7 @@ import { MembersPicker } from "@/components/objects/MembersPicker";
 import { StagesPicker, useAvailableTemplates } from "@/components/objects/StagesPicker";
 import { NumbersModeButton, ReorderModeButton } from "@/components/directories/ReorderModeButton";
 import { Reorderable } from "@/components/directories/stages/Reorderable";
-import { StatusBadge, useObjectStages, type ObjectStage } from "@/components/stages/data";
+import { StatusBadge, useObjectStages, useRefreshStages, type ObjectStage } from "@/components/stages/data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/objects_/$id_/edit")({
@@ -313,6 +313,8 @@ function MembersTab({ id }: { id: string }) {
 
 function StagesTab({ id }: { id: string }) {
   const invalidate = useInvalidateObject(id);
+  const refreshStages = useRefreshStages();
+  const [stageToDelete, setStageToDelete] = useState<ObjectStage | null>(null);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [reordering, setReordering] = useState(false);
@@ -359,6 +361,19 @@ function StagesTab({ id }: { id: string }) {
     onSuccess: (excluded) => {
       toast.success(excluded ? "Этап исключён из работы" : "Этап возвращён в работу");
       invalidate();
+    },
+    onError: showError,
+  });
+
+  const remove = useMutation({
+    mutationFn: async (stage: ObjectStage) => {
+      const { error } = await supabase.rpc("delete_object_stage", { p_stage_id: stage.id });
+      if (error) throw error;
+    },
+    onSuccess: (_, stage) => {
+      setStageToDelete(null);
+      toast.success(stage.parent_id ? "Подэтап удалён" : "Этап удалён");
+      refreshStages(id, stage.id);
     },
     onError: showError,
   });
@@ -453,7 +468,7 @@ function StagesTab({ id }: { id: string }) {
               <span className={cn(thLabelClass, "hidden w-40 shrink-0 sm:block")}>Исполнитель</span>
               <span className={cn(thLabelClass, "hidden w-40 shrink-0 md:block")}>Адресат</span>
               <span className={cn(thLabelClass, "w-[7.5rem] shrink-0")}>Статус</span>
-              <span className="w-[5.5rem] shrink-0" aria-hidden />
+              <span className="w-[7.75rem] shrink-0" aria-hidden />
             </>
           }
           render={(s) => (
@@ -461,16 +476,46 @@ function StagesTab({ id }: { id: string }) {
               s={s}
               substages={childrenOf(s.id)}
               excludePending={exclude.isPending}
-              onExclude={(excluded) => exclude.mutate({ stageId: s.id, excluded })}
+              onExclude={(stage) => exclude.mutate({ stageId: stage.id, excluded: !stage.is_excluded })}
+              onDelete={setStageToDelete}
               onReorderChildren={(ids) => reorder.mutate(ids)}
               reordering={reordering}
               reorderPending={reorder.isPending}
               editingNumbers={editingNumbers}
-              onExcludeChild={(stageId, excluded) => exclude.mutate({ stageId, excluded })}
             />
           )}
         />
       )}
+
+      <AlertDialog
+        open={stageToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !remove.isPending) setStageToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{stageToDelete?.parent_id ? "Удалить подэтап?" : "Удалить этап?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{stageToDelete?.name}» будет удалён из объекта.
+              {stageToDelete && childrenOf(stageToDelete.id).length > 0 && " Его подэтапы тоже будут удалены."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={remove.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (stageToDelete) remove.mutate(stageToDelete);
+              }}
+            >
+              {remove.isPending ? "Удаление…" : "Удалить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
@@ -646,24 +691,54 @@ function StageEditRow({
   substages,
   excludePending,
   onExclude,
+  onDelete,
   onReorderChildren,
   reordering,
   reorderPending,
   editingNumbers,
-  onExcludeChild,
 }: {
   s: ObjectStage;
   substages: ObjectStage[];
   excludePending: boolean;
-  onExclude: (excluded: boolean) => void;
+  onExclude: (stage: ObjectStage) => void;
+  onDelete: (stage: ObjectStage) => void;
   onReorderChildren: (ids: string[]) => void;
   reordering: boolean;
   reorderPending: boolean;
   editingNumbers: boolean;
-  onExcludeChild: (stageId: string, excluded: boolean) => void;
 }) {
   const codeEditable = editingNumbers && !reordering && !excludePending;
   const [collapsed, setCollapsed] = useState(false);
+  const actionsDisabled = excludePending || reordering || editingNumbers;
+  const renderActions = (stage: ObjectStage) => (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button
+        variant="outline"
+        className="h-8 w-[5.5rem] text-sm"
+        disabled={actionsDisabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          onExclude(stage);
+        }}
+      >
+        {stage.is_excluded ? "Вернуть" : "Исключить"}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-8 text-destructive hover:text-destructive"
+        disabled={actionsDisabled}
+        title="Удалить из объекта"
+        aria-label={`Удалить «${stage.name}» из объекта`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDelete(stage);
+        }}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+    </div>
+  );
   return (
     <div className="min-w-0 flex-1 space-y-2 py-1">
       <div className={`flex min-w-0 items-center gap-3 text-sm ${s.is_excluded ? "opacity-70" : ""}`}>
@@ -694,17 +769,7 @@ function StageEditRow({
         <span className="flex w-[7.5rem] shrink-0 items-center">
           {!s.is_excluded ? <StatusBadge name={s.status_name} color={s.status_color} /> : null}
         </span>
-        <Button
-          variant="outline"
-          className="h-8 w-[5.5rem] shrink-0 text-sm"
-          disabled={excludePending || reordering || editingNumbers}
-          onClick={(e) => {
-            e.stopPropagation();
-            onExclude(!s.is_excluded);
-          }}
-        >
-          {s.is_excluded ? "Вернуть" : "Исключить"}
-        </Button>
+        {renderActions(s)}
       </div>
       {substages.length > 0 && !collapsed && (
         <div className="ml-6 border-l border-border/70 pl-3">
@@ -734,17 +799,7 @@ function StageEditRow({
                     <StatusBadge name={child.status_name} color={child.status_color} />
                   ) : null}
                 </span>
-                <Button
-                  variant="outline"
-                  className="h-8 w-[5.5rem] shrink-0 text-sm"
-                  disabled={excludePending || reordering || editingNumbers}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onExcludeChild(child.id, !child.is_excluded);
-                  }}
-                >
-                  {child.is_excluded ? "Вернуть" : "Исключить"}
-                </Button>
+                {renderActions(child)}
               </div>
             )}
           />

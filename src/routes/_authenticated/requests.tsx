@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { RequestsList } from "@/components/requests/RequestsList";
 import { PageFrame } from "@/components/PageFrame";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useProfile } from "@/lib/profile";
+import { hasRole, useProfile } from "@/lib/profile";
 import { canAccessRequestsList, canCreateRequest } from "@/lib/permissions";
 import { useRequestTypes } from "@/components/directories/request-types/data";
 
@@ -23,7 +23,11 @@ function RequestsPage() {
   const me = useProfile();
   const navigate = useNavigate();
   const allowed = canAccessRequestsList(me);
-  const { data: types = [] } = useRequestTypes();
+  const { data: types = [], isPending: typesPending, isError: typesError } = useRequestTypes();
+  const isSupply = hasRole(me, "supply");
+  const supplyTypeId = isSupply
+    ? types.find((type) => /^заказ\s+снабжение$/iu.test(type.name.trim()))?.id
+    : undefined;
   const [createOpen, setCreateOpen] = useState(false);
   const allowCreate = canCreateRequest(me);
 
@@ -41,14 +45,8 @@ function RequestsPage() {
       </div>
     );
   }
-  const supplyTypeId = useMemo(
-    () =>
-      me.role_codes.includes("supply") || me.role_code === "supply"
-        ? types.find((t) => /снабжен/i.test(t.name))?.id
-        : undefined,
-    [me.role_code, me.role_codes, types],
-  );
-  const officeReadyHint = me.role_codes.includes("office") || me.role_code === "office";
+  const officeReadyHint = hasRole(me, "office");
+  const supplyTypeError = typesError ? "Не удалось загрузить виды заявок" : "Вид «Заказ снабжение» не найден";
 
   return (
     <PageFrame
@@ -58,13 +56,13 @@ function RequestsPage() {
           description={
             officeReadyHint
               ? "Очередь офис-менеджера: сверху новые и готовые к отправке. Поиск — по номеру и значениям полей."
-              : supplyTypeId
-                ? "Заказы снабжения по всем объектам."
+              : isSupply
+                ? "Заказы снабжения по вашим объектам."
                 : "По всем объектам. Сверху новые, затем просроченные. Поиск — по номеру заявки и значениям полей."
           }
           className="mb-0"
           actions={
-            allowCreate ? (
+            allowCreate && (!isSupply || supplyTypeId) ? (
               <Button
                 onClick={() => setCreateOpen(true)}
                 className="h-10 w-full gap-2 px-3 text-sm sm:h-9 sm:w-auto"
@@ -77,13 +75,19 @@ function RequestsPage() {
         />
       }
     >
-      <RequestsList
-        typeId={supplyTypeId}
-        createOpen={createOpen}
-        onCreateOpenChange={setCreateOpen}
-        hideCreateButton
-        fillHeight
-      />
+      {isSupply && !supplyTypeId ? (
+        <p className="py-4 text-sm text-muted-foreground">
+          {typesPending ? "Загрузка…" : supplyTypeError}
+        </p>
+      ) : (
+        <RequestsList
+          typeId={supplyTypeId}
+          createOpen={createOpen}
+          onCreateOpenChange={setCreateOpen}
+          hideCreateButton
+          fillHeight
+        />
+      )}
     </PageFrame>
   );
 }

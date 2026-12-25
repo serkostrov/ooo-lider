@@ -12,6 +12,8 @@ export type NotificationKind =
   | "no_executor"
   | "on_review"
   | "overdue_request"
+  | "request_created"
+  | "request_ready_for_work"
   | "status_ask"
   | "stage_message_reply"
   | "stage_status_reply"
@@ -53,6 +55,8 @@ type EventRow = {
 const KIND_LABEL: Record<NotificationKind, string> = {
   overdue_stage: "Просрочен этап",
   overdue_request: "Просрочена заявка",
+  request_created: "Новая заявка",
+  request_ready_for_work: "Заявка передана в работу",
   due_soon: "Скоро срок",
   no_response: "Нет ответа",
   no_executor: "Нет исполнителя",
@@ -79,6 +83,11 @@ export function notificationOpensMessages(kind: NotificationKind) {
     kind === "request_comment_mention" ||
     kind === "request_comment_reply"
   );
+}
+
+function priority(kind: NotificationKind) {
+  if (kind === "request_created" || kind === "request_ready_for_work") return 2;
+  return notificationOpensMessages(kind) || kind === "password_reset" ? 1 : 0;
 }
 
 function isNotificationKind(k: string): k is NotificationKind {
@@ -119,55 +128,41 @@ export function useNotifications(limit = 40) {
     queryKey: [...NOTIFICATIONS_KEY, me.id, me.is_admin, limit],
     refetchInterval: 60_000,
     queryFn: async () => {
-      let eq = eventsTable()
-        .select(
+      const fetchLimit = Math.max(limit * 3, 120);
+      const eventsForProfile = () => {
+        const query = eventsTable().select(
           "event_key, kind, object_id, object_name, entity_type, entity_id, title, status, status_color, due_date, days, recipient_profile_id",
-        )
-        .order("days", { ascending: false })
-        .limit(Math.max(limit * 3, 120));
+        );
+        return me.is_admin
+          ? query.or(`recipient_profile_id.eq.${me.id},kind.eq.password_reset`)
+          : query.eq("recipient_profile_id", me.id);
+      };
 
-      // Личные события — только адресату. Админ раньше видел всю ленту,
-      // поэтому чужие status_ask/mention «выскакивали» у него.
-      // password_reset: recipient null, показывается только админам.
-      if (me.is_admin) {
-        eq = eq.or(`recipient_profile_id.eq.${me.id},kind.eq.password_reset`);
-      } else {
-        eq = eq.eq("recipient_profile_id", me.id);
-      }
-
-      const { data: events, error } = await eq;
-      if (error) throw error;
-      const rows = (events ?? []) as EventRow[];
-
-      const { data: reads, error: rErr } = await supabase
-        .from("notification_reads")
-        .select("event_key")
-        .eq("profile_id", me.id);
-      if (rErr) throw rErr;
-      const readSet = new Set((reads ?? []).map((r) => r.event_key as string));
+      const [work, other, reads] = await Promise.all([
+        eventsForProfile()
+          .not("request_event_at", "is", null)
+          .order("request_event_at", { ascending: false })
+          .limit(fetchLimit),
+        eventsForProfile()
+          .is("request_event_at", null)
+          .order("days", { ascending: false })
+          .limit(fetchLimit),
+        supabase.from("notification_reads").select("event_key").eq("profile_id", me.id),
+      ]);
+      if (work.error) throw work.error;
+      if (other.error) throw other.error;
+      if (reads.error) throw reads.error;
+      const rows = [...(work.data ?? []), ...(other.data ?? [])] as EventRow[];
+      const readSet = new Set((reads.data ?? []).map((r) => r.event_key as string));
 
       const mapped = rows.map((r) => mapRow(r, !readSet.has(r.event_key)));
 
-      // Непрочитанные сообщения/статусы и запросы — выше просрочек по |days|=0
+      // Сначала непрочитанные, затем передача работы и сообщения.
       mapped.sort((a, b) => {
         if (a.unread !== b.unread) return a.unread ? -1 : 1;
-        const aMsg =
-          a.kind === "status_ask" ||
-          a.kind === "stage_message_reply" ||
-          a.kind === "stage_status_reply" ||
-          a.kind === "stage_message_mention" ||
-          a.kind === "request_comment_mention" ||
-          a.kind === "request_comment_reply" ||
-          a.kind === "password_reset";
-        const bMsg =
-          b.kind === "status_ask" ||
-          b.kind === "stage_message_reply" ||
-          b.kind === "stage_status_reply" ||
-          b.kind === "stage_message_mention" ||
-          b.kind === "request_comment_mention" ||
-          b.kind === "request_comment_reply" ||
-          b.kind === "password_reset";
-        if (aMsg !== bMsg) return aMsg ? -1 : 1;
+        const aPriority = priority(a.kind);
+        const bPriority = priority(b.kind);
+        if (aPriority !== bPriority) return bPriority - aPriority;
         return Math.abs(b.days) - Math.abs(a.days);
       });
       return {

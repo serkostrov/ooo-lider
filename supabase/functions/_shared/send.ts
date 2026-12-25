@@ -132,6 +132,13 @@ export function formatMessage(row: {
     row.entity_type === "request"
       ? `${appUrl}/requests/${row.entity_id}`
       : `${appUrl}/objects/${row.object_id}/stages/${row.entity_id}`;
+  if (row.kind === "request_created" || row.kind === "request_ready_for_work") {
+    return {
+      subject: `[Лидер] ${row.title}`,
+      text: [row.title, `Объект: ${row.object_name}`, `Открыть заявку: ${link}`].join("\n"),
+      link,
+    };
+  }
   const daysLabel =
     row.days < 0
       ? `просрочено на ${Math.abs(row.days)} дн.`
