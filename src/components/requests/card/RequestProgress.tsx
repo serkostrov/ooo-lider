@@ -171,7 +171,7 @@ export function RequestStatusActions({
   missingRequired: string[];
   onChanged: () => void;
   /** Сохранить черновик полей до смены статуса (иначе «Отправить» теряет несохранённое). */
-  beforeChange?: () => Promise<void>;
+  beforeChange?: (forward: boolean) => Promise<void>;
   /** Черновик результата с формы (пишется в result_text при «Исполнено»). */
   resultText?: string;
   /** Значения полей заявки — чтобы взять «Адрес отправки (email)». */
@@ -265,7 +265,7 @@ export function RequestStatusActions({
       subject?: string;
       text?: string;
     }) => {
-      await beforeChange?.();
+      await beforeChange?.(to === next?.v);
       if (to === "sent" && emailFlag !== undefined) {
         const { error: upErr } = await supabase
           .from("requests")
@@ -573,6 +573,7 @@ export function RequestStatusActions({
         open={acceptOpen}
         onOpenChange={setAcceptOpen}
         requestId={r.id}
+        beforeAccept={beforeChange ? () => beforeChange(true) : undefined}
         onDone={onChanged}
       />
     </div>

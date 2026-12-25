@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +10,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRoles } from "@/components/directories/stages/data";
 import { Field } from "../common";
-import { useRequestFields, type RequestField } from "./data";
+import {
+  isScenarioFieldOwner,
+  requestFieldOwnerForRole,
+  useRequestFields,
+  useRequestTypeScenario,
+  type RequestField,
+  type RequestScenarioStep,
+} from "./data";
 
 const STATUSES = [
   { v: "ready", label: "Готова к отправке" },
@@ -19,72 +26,21 @@ const STATUSES = [
   { v: "done", label: "Исполнена" },
 ] as const;
 
-/** На этих статусах обычно только подтверждают переход — поля уже заполнены на ready/sent. */
-const STATUSES_WITH_REQUIRED_FIELDS = new Set(["ready", "sent"]);
-
-/** Чьи поля показывать в обязательных для шага — по роли перехода. */
-function filledByForRole(roleCode: string): RequestField["filled_by"] | "all" {
-  if (roleCode === "office") return "office";
-  if (roleCode === "foreman" || roleCode === "pto") return "initiator";
-  return "all";
-}
-
-function fieldsForStepRole(fields: RequestField[], roleCode: string): RequestField[] {
-  const who = filledByForRole(roleCode);
-  if (who === "all") return fields;
-  return fields.filter((f) => f.filled_by === who);
-}
-
-type Step = {
-  id: string;
-  step_no: number;
-  role_code: string;
-  to_status: string;
-  sort: number;
-  field_ids: string[];
-};
-
-const KEY = (typeId: string) => ["request-type-scenario", typeId] as const;
-
-function useScenario(typeId: string) {
-  return useQuery({
-    queryKey: KEY(typeId),
-    enabled: !!typeId,
-    queryFn: async (): Promise<Step[]> => {
-      const { data: steps, error } = await supabase
-        .from("request_type_scenario_steps")
-        .select("id, step_no, role_code, to_status, sort")
-        .eq("request_type_id", typeId)
-        .is("deleted_at", null)
-        .order("step_no");
-      if (error) throw error;
-      const ids = (steps ?? []).map((s) => s.id);
-      let fields: { step_id: string; field_id: string }[] = [];
-      if (ids.length) {
-        const { data, error: e2 } = await supabase
-          .from("request_type_scenario_step_fields")
-          .select("step_id, field_id")
-          .in("step_id", ids);
-        if (e2) throw e2;
-        fields = data ?? [];
-      }
-      return (steps ?? []).map((s) => ({
-        ...s,
-        field_ids: fields.filter((f) => f.step_id === s.id).map((f) => f.field_id),
-      }));
-    },
-  });
+function fieldsForStepRole(fields: RequestField[], role: string, status: string): RequestField[] {
+  const owner = requestFieldOwnerForRole(role);
+  if (!isScenarioFieldOwner(owner) && status !== "ready" && status !== "sent") return [];
+  return fields.filter((field) => field.filled_by === owner);
 }
 
 /** Редактор сценария вида заявки: роль и обязательные поля на каждый переход статуса. */
 export function RequestTypeScenario({ typeId, readOnly }: { typeId: string; readOnly?: boolean }) {
   const qc = useQueryClient();
-  const { data: steps = [], isLoading } = useScenario(typeId);
+  const { data: steps = [], isLoading } = useRequestTypeScenario(typeId);
   const { data: roles = [] } = useRoles();
   const { data: fields = [] } = useRequestFields(typeId);
   const activeFields = useMemo(() => fields.filter((f) => f.is_active), [fields]);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: KEY(typeId) });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["request-type-scenario", typeId] });
 
   const add = useMutation({
     mutationFn: async () => {
@@ -110,9 +66,7 @@ export function RequestTypeScenario({ typeId, readOnly }: { typeId: string; read
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Цепочка статусов фиксирована. На шаге: кто переводит заявку дальше и какие{" "}
-        <span className="text-foreground/80">свои</span> поля этой роли обязательны перед переходом (не чужие —
-        прорабские поля на шаге офиса не показываются).
+        Укажите роль, которая выполняет переход, и отметьте поля, обязательные перед сменой статуса.
       </p>
       {isLoading ? (
         <ol className="space-y-3">
@@ -168,7 +122,7 @@ function StepCard({
   readOnly,
   onSaved,
 }: {
-  step: Step;
+  step: RequestScenarioStep;
   roles: { code: string; name: string }[];
   fields: RequestField[];
   readOnly?: boolean;
@@ -178,8 +132,7 @@ function StepCard({
   const [status, setStatus] = useState(step.to_status);
   const [fieldIds, setFieldIds] = useState<string[]>(step.field_ids);
   const fieldsKey = step.field_ids.join(",");
-  const roleFields = useMemo(() => fieldsForStepRole(fields, role), [fields, role]);
-  const roleFieldIdSet = useMemo(() => new Set(roleFields.map((f) => f.id)), [roleFields]);
+  const roleFields = fieldsForStepRole(fields, role, status);
 
   useEffect(() => {
     setRole(step.role_code);
@@ -187,28 +140,23 @@ function StepCard({
     setFieldIds(step.field_ids);
   }, [step.id, step.role_code, step.to_status, fieldsKey]);
 
-  const showRequiredFields = STATUSES_WITH_REQUIRED_FIELDS.has(status);
-
   const persist = useMutation({
     mutationFn: async (next: { role_code: string; to_status: string; field_ids: string[] }) => {
-      const allowFields = STATUSES_WITH_REQUIRED_FIELDS.has(next.to_status);
-      const allowed = new Set(fieldsForStepRole(fields, next.role_code).map((f) => f.id));
-      const cleaned = allowFields ? next.field_ids.filter((id) => allowed.has(id)) : [];
-      const { error } = await supabase
-        .from("request_type_scenario_steps")
-        .update({ role_code: next.role_code, to_status: next.to_status })
-        .eq("id", step.id);
+      const { error } = await supabase.rpc("request_save_scenario_step", {
+        p_step_id: step.id,
+        p_role: next.role_code,
+        p_status: next.to_status,
+        p_field_ids: next.field_ids,
+      });
       if (error) throw error;
-      await supabase.from("request_type_scenario_step_fields").delete().eq("step_id", step.id);
-      if (cleaned.length) {
-        const { error: e2 } = await supabase
-          .from("request_type_scenario_step_fields")
-          .insert(cleaned.map((field_id) => ({ step_id: step.id, field_id })));
-        if (e2) throw e2;
-      }
     },
-    onSuccess: onSaved,
-    onError: showError,
+    onSettled: onSaved,
+    onError: (error) => {
+      setRole(step.role_code);
+      setStatus(step.to_status);
+      setFieldIds(step.field_ids);
+      showError(error);
+    },
   });
 
   const remove = useMutation({
@@ -227,21 +175,15 @@ function StepCard({
   });
 
   const save = (next: { role_code: string; to_status: string; field_ids: string[] }) => {
-    const allowFields = STATUSES_WITH_REQUIRED_FIELDS.has(next.to_status);
-    const allowed = new Set(fieldsForStepRole(fields, next.role_code).map((f) => f.id));
-    const cleaned = allowFields ? next.field_ids.filter((id) => allowed.has(id)) : [];
+    const allowed = new Set(
+      fieldsForStepRole(fields, next.role_code, next.to_status).map((field) => field.id),
+    );
+    const cleaned = next.field_ids.filter((id) => allowed.has(id));
     setRole(next.role_code);
     setStatus(next.to_status);
     setFieldIds(cleaned);
     persist.mutate({ ...next, field_ids: cleaned });
   };
-
-  const whoLabel =
-    filledByForRole(role) === "office"
-      ? "офис-менеджера"
-      : filledByForRole(role) === "initiator"
-        ? "прораба / ПТО"
-        : "заявки";
 
   return (
     <li className="rounded-md border border-border bg-card p-4">
@@ -292,60 +234,42 @@ function StepCard({
           </Select>
         </Field>
       </div>
-      <div className="mt-5 space-y-2.5">
-        {showRequiredFields ? (
-          <>
-            <div>
-              <div className="text-sm font-medium text-muted-foreground">
-                Обязательные поля {whoLabel} к этому шагу
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Только поля, которые заполняет эта роль (см. вкладку «Поля заявки» → «Кто заполняет»).
-                Отмеченные нужно заполнить, прежде чем роль сможет перевести заявку дальше.
-              </p>
-            </div>
-            {roleFields.length === 0 ? (
-              <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-sm text-muted-foreground">
-                У этой роли нет своих полей в виде заявки — обязательные отмечать нечего.
-              </p>
-            ) : (
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {roleFields.map((f) => {
-                  const on = fieldIds.includes(f.id) && roleFieldIdSet.has(f.id);
-                  const id = `scenario-field-${step.id}-${f.id}`;
-                  return (
-                    <li key={f.id}>
-                      <label
-                        htmlFor={id}
-                        className="flex h-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5 text-sm hover:bg-muted/40"
-                      >
-                        <span className="min-w-0 flex-1 leading-snug">{f.label}</span>
-                        <Switch
-                          id={id}
-                          checked={on}
-                          disabled={readOnly || persist.isPending}
-                          onCheckedChange={(v) =>
-                            save({
-                              role_code: role,
-                              to_status: status,
-                              field_ids: v ? [...fieldIds, f.id] : fieldIds.filter((x) => x !== f.id),
-                            })
-                          }
-                        />
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
-        ) : (
-          <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-sm text-muted-foreground">
-            На этом шаге обычно ничего заполнять не нужно — только смена статуса (поля уже внесены на
-            «Готова к отправке» / «Отправлена»).
-          </p>
-        )}
-      </div>
+      {roleFields.length > 0 && (
+        <div className="mt-5 space-y-2.5">
+          <div className="text-sm font-medium text-muted-foreground">
+            Обязательные поля перед переходом
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {roleFields.map((field) => {
+              const id = `scenario-field-${step.id}-${field.id}`;
+              return (
+                <li key={field.id}>
+                  <label
+                    htmlFor={id}
+                    className="flex h-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5 text-sm hover:bg-muted/40"
+                  >
+                    <span className="min-w-0 flex-1 leading-snug">{field.label}</span>
+                    <Switch
+                      id={id}
+                      checked={field.is_required || fieldIds.includes(field.id)}
+                      disabled={readOnly || persist.isPending || field.is_required}
+                      onCheckedChange={(checked) =>
+                        save({
+                          role_code: role,
+                          to_status: status,
+                          field_ids: checked
+                            ? [...fieldIds, field.id]
+                            : fieldIds.filter((fieldId) => fieldId !== field.id),
+                        })
+                      }
+                    />
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </li>
   );
 }

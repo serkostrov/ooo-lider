@@ -45,7 +45,7 @@ export const FIELD_TYPES = [
 ];
 
 export const FILLED_BY = [
-  { v: "initiator" as const, label: "Прораб" },
+  { v: "initiator" as const, label: "Прораб / ПТО" },
   { v: "office" as const, label: "Офис-менеджер" },
 ];
 

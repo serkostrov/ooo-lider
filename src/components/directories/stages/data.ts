@@ -41,9 +41,10 @@ export function useStageTemplatesFull() {
   });
 }
 
-export function useRoles() {
+export function useRoles(enabled = true) {
   return useQuery({
-    queryKey: ["dir-roles"],
+    queryKey: ["dir-roles", "options"],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from("roles").select("code, name").order("sort");
       if (error) throw error;

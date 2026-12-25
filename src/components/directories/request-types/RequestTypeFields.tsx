@@ -27,7 +27,16 @@ import { SortableTableBody, SortableTableRow } from "../SortableTableRows";
 import { ReorderModeButton } from "../ReorderModeButton";
 import { parseFieldOptions, validateRequestField } from "../rules";
 import { parseVisibleWhen } from "@/lib/request-field-visibility";
-import { FIELD_TYPES, FILLED_BY, useRequestFields, type FieldType, type RequestField } from "./data";
+import { useRoles } from "@/components/directories/stages/data";
+import {
+  FIELD_TYPES,
+  FILLED_BY,
+  isScenarioFieldOwner,
+  requestFieldOwnerForRole,
+  useRequestFields,
+  type FieldType,
+  type RequestField,
+} from "./data";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type Draft = {
@@ -67,7 +76,6 @@ function defaultToText(v: unknown): string {
 }
 
 const typeLabel = (v: string) => FIELD_TYPES.find((t) => t.v === v)?.label ?? v;
-const filledLabel = (v: string) => FILLED_BY.find((t) => t.v === v)?.label ?? v;
 
 function whenSummary(field: RequestField, all: RequestField[]): string {
   const when = field.visible_when;
@@ -82,6 +90,13 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
   const qc = useQueryClient();
   const key = ["dir-request-fields", typeId];
   const { data: fields = [], isLoading } = useRequestFields(typeId);
+  const { data: roles = [] } = useRoles();
+  const owners = [
+    ...FILLED_BY,
+    ...roles
+      .filter((role) => isScenarioFieldOwner(requestFieldOwnerForRole(role.code)))
+      .map((role) => ({ v: role.code, label: role.name })),
+  ];
   const [editing, setEditing] = useState<RequestField | "new" | null>(null);
   const [reordering, setReordering] = useState(false);
   const colCount = readOnly || !reordering ? 7 : 8;
@@ -115,8 +130,8 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
     <div className="w-full space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Поля прораба — в форме новой заявки. Поля офис-менеджера — в карточке заявки. Переименование не меняет уже
-          созданные заявки.
+          Выберите, кто заполняет поле. Для снабжения, сметчика и других ролей назначьте этой роли
+          переход в нужный статус на вкладке «Сценарий».
         </p>
         {!readOnly && (
           <div className="flex shrink-0 items-center gap-2">
@@ -168,7 +183,7 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
                   <TableCell className="tabular-nums text-muted-foreground">{i + 1}</TableCell>
                   <TableCell className="font-medium">{f.label}</TableCell>
                   <TableCell>{typeLabel(f.field_type)}</TableCell>
-                  <TableCell>{filledLabel(f.filled_by)}</TableCell>
+                  <TableCell>{owners.find((owner) => owner.v === f.filled_by)?.label ?? f.filled_by}</TableCell>
                   <TableCell
                     className="max-w-[16rem] truncate text-muted-foreground"
                     title={whenSummary(f, fields)}
@@ -197,6 +212,7 @@ export function RequestTypeFields({ typeId, readOnly }: { typeId: string; readOn
             typeId={typeId}
             field={editing === "new" ? null : editing}
             siblings={fields}
+            owners={owners}
             nextSort={Math.max(0, ...fields.map((f) => f.sort)) + 1}
             onClose={() => setEditing(null)}
             onSaved={refresh}
@@ -211,6 +227,7 @@ function FieldForm({
   typeId,
   field,
   siblings,
+  owners,
   nextSort,
   onClose,
   onSaved,
@@ -218,6 +235,7 @@ function FieldForm({
   typeId: string;
   field: RequestField | null;
   siblings: RequestField[];
+  owners: { v: string; label: string }[];
   nextSort: number;
   onClose: () => void;
   onSaved: () => void;
@@ -353,13 +371,13 @@ function FieldForm({
         <Field label="Кто заполняет">
           <Select
             value={draft.filled_by}
-            onValueChange={(v) => set("filled_by", v as RequestField["filled_by"])}
+            onValueChange={(v) => set("filled_by", v)}
           >
             <SelectTrigger className="h-10 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {FILLED_BY.map((t) => (
+              {owners.map((t) => (
                 <SelectItem key={t.v} value={t.v} className="text-sm">
                   {t.label}
                 </SelectItem>
@@ -388,14 +406,14 @@ function FieldForm({
               onChange={(e) => set("default_value", e.target.value)}
               rows={2}
               className="text-sm"
-              placeholder="Подставится в новую заявку, можно изменить"
+              placeholder="Подставится при заполнении поля"
             />
           ) : (
             <Input
               value={draft.default_value}
               onChange={(e) => set("default_value", e.target.value)}
               className="h-10 text-sm"
-              placeholder="Подставится в новую заявку, можно изменить"
+              placeholder="Подставится при заполнении поля"
             />
           )}
         </Field>
@@ -404,7 +422,7 @@ function FieldForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex items-center gap-3 rounded-lg border border-border/70 bg-background/40 px-4 py-3 text-sm">
           <Switch checked={draft.is_required} onCheckedChange={(v) => set("is_required", v)} />
-          Обязательное всегда
+          Обязательное на шаге заполнения
         </label>
         <label className="flex items-center gap-3 rounded-lg border border-border/70 bg-background/40 px-4 py-3 text-sm">
           <Switch checked={draft.is_active} onCheckedChange={(v) => set("is_active", v)} />

@@ -44,6 +44,17 @@ export function isRequestOfficeRole(me: CurrentProfile): boolean {
   return me.is_admin || hasRole(me, "office");
 }
 
+export function canEditRequestFieldOwner(
+  me: CurrentProfile,
+  owner: string,
+  status: string,
+  stepRole: string | null,
+): boolean {
+  if (owner === "initiator") return (status === "new" || status === "rework") && isRequestInitiatorRole(me);
+  if (owner === "office") return status === "ready" && isRequestOfficeRole(me);
+  return owner === stepRole && (me.is_admin || hasRole(me, owner));
+}
+
 /**
  * Общий реестр (/registry) — админ/руководитель и офис-менеджер.
  * ПТО работает только с реестром на карточке объекта.

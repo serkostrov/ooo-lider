@@ -35,7 +35,7 @@ export type RequestField = {
   field_type: FieldType;
   options: string[];
   is_required: boolean;
-  filled_by: "initiator" | "office";
+  filled_by: string;
   sort: number;
   is_active: boolean;
   default_value: unknown;
@@ -162,29 +162,41 @@ export function useRequestTypeScenario(typeId?: string) {
   });
 }
 
-/**
- * Поля, без которых нельзя перейти на toStatus:
- * отмеченные в сценарии шага + глобально обязательные (как в request_set_status).
- */
+export function isScenarioFieldOwner(owner: string): boolean {
+  return owner !== "initiator" && owner !== "office";
+}
+
+export function requestFieldOwnerForRole(role: string): string {
+  return role === "foreman" || role === "pto" ? "initiator" : role;
+}
+
+function scenarioStepForTransition(steps: RequestScenarioStep[], toStatus: string) {
+  return steps
+    .filter((step) => step.to_status === toStatus)
+    .sort((a, b) => a.step_no - b.step_no)[0];
+}
+
+/** Учитывает обязательность на шаге владельца поля и явные настройки сценария. */
 export function requiredFieldIdsForTransition(
   steps: RequestScenarioStep[],
   fields: RequestField[],
   toStatus: string,
 ): Set<string> {
-  const ids = new Set<string>();
-  const step = [...steps]
-    .filter((s) => s.to_status === toStatus)
-    .sort((a, b) => a.step_no - b.step_no)[0];
-  if (step) for (const id of step.field_ids) ids.add(id);
-
-  if (toStatus === "ready" || toStatus === "sent") {
-    for (const f of fields) {
-      if (!f.is_active || !f.is_required) continue;
-      if (f.filled_by === "initiator") ids.add(f.id);
-      if (toStatus === "sent" && f.filled_by === "office") ids.add(f.id);
-    }
-  }
-  return ids;
+  const step = scenarioStepForTransition(steps, toStatus);
+  return new Set(
+    fields.filter((field) => {
+      if (!field.is_active) return false;
+      const byStep = step?.field_ids.includes(field.id) ?? false;
+      const required = field.is_required || field.visible_when?.required;
+      if (isScenarioFieldOwner(field.filled_by)) {
+        return field.filled_by === step?.role_code && (byStep || required);
+      }
+      if (byStep) return true;
+      return required && (
+        toStatus === "sent" || (toStatus === "ready" && field.filled_by === "initiator")
+      );
+    }).map((field) => field.id),
+  );
 }
 
 /** Роль сценария для перехода на toStatus; null если шага нет. */
@@ -192,8 +204,5 @@ export function scenarioRoleForTransition(
   steps: RequestScenarioStep[],
   toStatus: string,
 ): string | null {
-  const step = [...steps]
-    .filter((s) => s.to_status === toStatus)
-    .sort((a, b) => a.step_no - b.step_no)[0];
-  return step?.role_code ?? null;
+  return scenarioStepForTransition(steps, toStatus)?.role_code ?? null;
 }

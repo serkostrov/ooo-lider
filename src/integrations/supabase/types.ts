@@ -1319,6 +1319,7 @@ export type Database = {
           deleted_at: string | null
           field_type: string
           filled_by: string
+          filled_by_role_code: string | null
           id: string
           is_active: boolean
           is_required: boolean
@@ -1333,6 +1334,7 @@ export type Database = {
           deleted_at?: string | null
           field_type: string
           filled_by?: string
+          filled_by_role_code?: never
           id?: string
           is_active?: boolean
           is_required?: boolean
@@ -1347,6 +1349,7 @@ export type Database = {
           deleted_at?: string | null
           field_type?: string
           filled_by?: string
+          filled_by_role_code?: never
           id?: string
           is_active?: boolean
           is_required?: boolean
@@ -1357,6 +1360,13 @@ export type Database = {
           visible_when?: Json | null
         }
         Relationships: [
+          {
+            foreignKeyName: "request_type_fields_filled_by_role_code_fkey"
+            columns: ["filled_by_role_code"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["code"]
+          },
           {
             foreignKeyName: "request_type_fields_request_type_id_fkey"
             columns: ["request_type_id"]
@@ -2463,6 +2473,15 @@ export type Database = {
       }
       request_mark_seen: {
         Args: { p_request_id: string }
+        Returns: undefined
+      }
+      request_save_scenario_step: {
+        Args: {
+          p_field_ids: string[]
+          p_role: string
+          p_status: string
+          p_step_id: string
+        }
         Returns: undefined
       }
       request_save_values: {

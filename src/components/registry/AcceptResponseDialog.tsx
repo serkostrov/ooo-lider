@@ -18,11 +18,13 @@ export function AcceptResponseDialog({
   open,
   onOpenChange,
   requestId,
+  beforeAccept,
   onDone,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   requestId: string;
+  beforeAccept?: (() => Promise<void>) | undefined;
   onDone: () => void;
 }) {
   const qc = useQueryClient();
@@ -75,6 +77,7 @@ export function AcceptResponseDialog({
   const acceptWithoutResponse = async () => {
     setPending(true);
     try {
+      await beforeAccept?.();
       const { error } = await supabase.rpc("request_set_status", {
         p_request_id: requestId,
         p_status: "accepted",
@@ -114,6 +117,7 @@ export function AcceptResponseDialog({
 
     setPending(true);
     try {
+      await beforeAccept?.();
       await registryAcceptWithResponse({
         requestId,
         letterNo: letterNo.trim(),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -10,11 +10,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/directories/common";
 import {
+  isScenarioFieldOwner,
   nextRequestStatus,
   requiredFieldIdsForTransition,
+  scenarioRoleForTransition,
   useRequestFields,
   useRequestTypeScenario,
+  type RequestField,
 } from "@/components/directories/request-types/data";
+import { useRoles } from "@/components/directories/stages/data";
 import { useActiveProfiles } from "@/components/objects/data";
 import { HistoryFeed } from "@/components/history/HistoryFeed";
 import { FileList, UploadButton } from "@/components/stages/page/FileButtons";
@@ -25,21 +29,19 @@ import {
   type FieldValue,
   type RequestRow,
 } from "@/components/requests/data";
-import {
-  RequestFieldsBlock,
-  type RequestFieldsHandle,
-} from "@/components/requests/card/RequestFieldsBlock";
+import { RequestFieldsBlock } from "@/components/requests/card/RequestFieldsBlock";
 import { RequestHeader } from "@/components/requests/card/RequestHeader";
 import { RequestStatusActions, RequestStatusStepper } from "@/components/requests/card/RequestProgress";
 import { RequestComments, commentsQuery } from "@/components/requests/card/RequestComments";
 import { RequestDocPreviewButton } from "@/components/requests/card/RequestDocPreview";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { isFieldRequiredNow } from "@/lib/request-field-visibility";
+import { isFieldVisible } from "@/lib/request-field-visibility";
 import { fieldLabelClass, fieldStackClass, panelClass, tabsListClass, tabTriggerClass } from "@/lib/ui";
 import { useProfile } from "@/lib/profile";
 import {
   canDeleteRequest,
+  canEditRequestFieldOwner,
   isRequestInitiatorRole,
   isRequestOfficeRole,
 } from "@/lib/permissions";
@@ -94,32 +96,30 @@ function RequestCard() {
     },
   });
   const filesKey = ["request", requestId, "files"];
-  const { data: files = [] } = useQuery({
+  const { data: requestFiles } = useQuery({
     queryKey: filesKey,
     queryFn: async () => {
       const [a, b] = await Promise.all([listFiles("request_field", [requestId]), listFiles("request", [requestId])]);
-      return [...a, ...b].sort((x, y) => y.created_at.localeCompare(x.created_at));
+      return {
+        hasFieldAttachment: a.length > 0,
+        files: [...a, ...b].sort((x, y) => y.created_at.localeCompare(x.created_at)),
+      };
     },
   });
   const { data: fields = [] } = useRequestFields(r?.request_type_id);
   const { data: scenario = [] } = useRequestTypeScenario(r?.request_type_id);
   const { data: profiles = [] } = useActiveProfiles();
 
-  const initiatorRef = useRef<RequestFieldsHandle>(null);
-  const officeRef = useRef<RequestFieldsHandle>(null);
+  const { data: roles = [] } = useRoles(fields.some((field) => isScenarioFieldOwner(field.filled_by)));
+
   const [editing, setEditing] = useState(false);
-  const [dirtyInitiator, setDirtyInitiator] = useState(false);
-  const [dirtyOffice, setDirtyOffice] = useState(false);
-  const [draftRev, setDraftRev] = useState(0);
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
   const [resultText, setResultText] = useState("");
-  const dirty = dirtyInitiator || dirtyOffice;
-  /** Чтобы авто-режим редактирования не переоткрывался после «Отмена». */
   const autoEditApplied = useRef<string | null>(null);
 
   useEffect(() => {
-    setDirtyInitiator(false);
-    setDirtyOffice(false);
+    setDraft({});
     autoEditApplied.current = null;
   }, [requestId]);
 
@@ -136,40 +136,11 @@ function RequestCard() {
     setEditing(r.status === "new" && canInit);
   }, [r, me]);
 
-  const onDirtyInitiator = useCallback((d: boolean) => setDirtyInitiator(d), []);
-  const onDirtyOffice = useCallback((d: boolean) => setDirtyOffice(d), []);
-  const onDraftChange = useCallback(() => setDraftRev((n) => n + 1), []);
-
   const refresh = () => {
     refreshAll(requestId);
     qc.invalidateQueries({ queryKey: ["request", requestId] });
     qc.invalidateQueries({ queryKey: ["request", requestId, "values"] });
     qc.invalidateQueries({ queryKey: ["request-comments", requestId] });
-  };
-
-  const exitEditing = () => {
-    initiatorRef.current?.reset();
-    officeRef.current?.reset();
-    setDirtyInitiator(false);
-    setDirtyOffice(false);
-    setEditing(false);
-  };
-
-  const saveAll = async (opts?: { silent?: boolean; keepEditing?: boolean }) => {
-    setSaving(true);
-    try {
-      await initiatorRef.current?.save();
-      await officeRef.current?.save();
-      if (!opts?.silent) toast.success("Сохранено");
-      await qc.invalidateQueries({ queryKey: ["request", requestId, "values"] });
-      refreshAll(requestId);
-      if (!opts?.keepEditing) setEditing(false);
-    } catch (e) {
-      showError(e);
-      throw e;
-    } finally {
-      setSaving(false);
-    }
   };
 
   const seenMarked = useRef<string | null>(null);
@@ -205,55 +176,100 @@ function RequestCard() {
   }
 
   const backObjectId = from === "object" ? r.object_id : undefined;
+  const files = requestFiles?.files ?? [];
 
   const active = fields.filter((f) => f.is_active && f.request_type_id === r.request_type_id);
   const activeIds = new Set(active.map((f) => f.id));
-  // Черновик из блоков важнее сервера — иначе «Отправить» блокируется, пока не нажмут «Сохранить».
-  void draftRev;
-  const valueOf = (id: string) => {
-    if (initiatorRef.current?.hasField(id)) return initiatorRef.current.getValue(id);
-    if (officeRef.current?.hasField(id)) return officeRef.current.getValue(id);
-    return values.find((v) => v.field_id === id)?.value;
-  };
-  const isMissing = (f: (typeof active)[number]) => {
-    if (f.field_type === "file") return files.length === 0;
-    const raw = valueOf(f.id);
-    if (isEmptyValue(raw)) return true;
-    if (looksLikeEmailField(f) && (typeof raw !== "string" || !isValidEmail(raw))) return true;
-    return false;
-  };
-  // Обязательные для следующего перехода: сценарий шага + глобальный is_required (как в RPC).
   const toStatus = nextRequestStatus(r.status);
+  const stepRole = toStatus ? scenarioRoleForTransition(scenario, toStatus) : null;
   const requiredIds = toStatus
     ? requiredFieldIdsForTransition(scenario, active, toStatus)
     : new Set<string>();
-  const valuesById = Object.fromEntries(active.map((f) => [f.id, valueOf(f.id)]));
-  const requiredNow = active.filter((f) => isFieldRequiredNow(f, valuesById, requiredIds));
-  const missingRequired = requiredNow.filter(isMissing).map((f) => f.label);
-  const orphan = values.filter((v) => !activeIds.has(v.field_id) && v.field_type !== "file");
-  const doneByName = r.done_by ? profiles.find((p) => p.id === r.done_by)?.full_name ?? null : null;
-  // Прораб/ПТО — «Новая»/доработка; офис на «Готова» — свои поля. Текст бланка правится в превью, не в заявке.
+
   const statusAllowsInitiator = r.status === "new" || r.status === "rework";
   const statusAllowsOffice = r.status === "ready";
-  const canEditInitiator = isRequestInitiatorRole(me) && statusAllowsInitiator;
-  const canEditOffice = isRequestOfficeRole(me) && statusAllowsOffice;
-  const canEditFiles =
-    (isRequestInitiatorRole(me) && statusAllowsInitiator) ||
-    (isRequestOfficeRole(me) && statusAllowsOffice);
-  const canEditAnything = canEditInitiator || canEditOffice || canEditFiles;
-  const initiatorFields = active.filter((f) => f.filled_by === "initiator");
-  const officeFields = active.filter((f) => f.filled_by === "office");
-  const initiatorReadOnly = !editing || !canEditInitiator;
-  const officeReadOnly = !editing || !canEditOffice;
-  const filesReadOnly = !editing || !canEditFiles;
-  /** Прораб/ПТО не заполняют офис и результат — блоки не показываем. Админ/офис видят. */
+  const canEditOwner = (owner: string) => canEditRequestFieldOwner(me, owner, r.status, stepRole);
+  const canEditInitiator = canEditOwner("initiator");
+  const canEditOffice = canEditOwner("office");
   const showOfficeSections = isRequestOfficeRole(me);
-  const editableFields = [
-    ...(canEditInitiator ? initiatorFields.filter((f) => f.field_type !== "file") : []),
-    ...(canEditOffice ? officeFields.filter((f) => f.field_type !== "file") : []),
-  ];
+
+  const fieldsByOwner = new Map<string, RequestField[]>();
+  for (const field of active) {
+    const group = fieldsByOwner.get(field.filled_by) ?? [];
+    group.push(field);
+    fieldsByOwner.set(field.filled_by, group);
+  }
+
+  const editable = active.filter((field) => canEditOwner(field.filled_by));
+  const editableFields = editable.filter((field) => field.field_type !== "file");
+  const canEditFiles = canEditInitiator || canEditOffice || editable.some((field) => field.field_type === "file");
+  const canEditAnything = canEditFiles || editableFields.length > 0;
+  const filesReadOnly = !editing || !canEditFiles;
+  const saved = Object.fromEntries(values.map((value) => [value.field_id, value.value]));
+  const valuesById = Object.fromEntries(active.map((field) => {
+    if (Object.hasOwn(draft, field.id)) return [field.id, draft[field.id]];
+    const value = saved[field.id];
+    const fallback = canEditOwner(field.filled_by) ? field.default_value : null;
+    return [field.id, isEmptyValue(value) ? fallback ?? value : value];
+  }));
+  const requiredNow = active.filter(
+    (field) => requiredIds.has(field.id) && isFieldVisible(field, valuesById),
+  );
+  const missingRequired = requiredNow.filter((field) => {
+    if (field.field_type === "file") return !requestFiles?.hasFieldAttachment;
+    const value = valuesById[field.id];
+    return isEmptyValue(value) ||
+      (looksLikeEmailField(field) && (typeof value !== "string" || !isValidEmail(value)));
+  }).map((field) => field.label);
+  const orphan = values.filter((v) => !activeIds.has(v.field_id) && v.field_type !== "file");
+  const doneByName = r.done_by ? profiles.find((p) => p.id === r.done_by)?.full_name ?? null : null;
+
+  const changes = editableFields.filter((field) =>
+    (Object.hasOwn(draft, field.id) || isFieldVisible(field, valuesById)) &&
+    JSON.stringify(valuesById[field.id] ?? null) !== JSON.stringify(saved[field.id] ?? null),
+  );
+  const dirty = changes.length > 0;
+  const onFieldChange = (id: string, value: unknown) => {
+    setDraft((previous) => ({ ...previous, [id]: value }));
+  };
+
+  const exitEditing = () => {
+    setDraft({});
+    setEditing(false);
+  };
+
+  const saveAll = async (keepEditing = false) => {
+    setSaving(true);
+    try {
+      for (const field of changes) {
+        const value = valuesById[field.id];
+        if (looksLikeEmailField(field) && !isEmptyValue(value) &&
+          (typeof value !== "string" || !isValidEmail(value))) {
+          throw new Error(`Некорректный email в поле «${field.label}»`);
+        }
+      }
+      if (changes.length > 0) {
+        const pValues = changes.map((field) => ({ field_id: field.id, value: valuesById[field.id] ?? null }));
+        const { error } = await supabase.rpc("request_save_values", {
+          p_request_id: r.id,
+          p_values: pValues as never,
+        });
+        if (error) throw error;
+        await qc.invalidateQueries({ queryKey: ["request", requestId, "values"] });
+        refreshAll(requestId);
+      }
+      setDraft({});
+      if (!keepEditing) {
+        toast.success("Сохранено");
+        setEditing(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const hasFilledData =
-    editableFields.some((f) => !isEmptyValue(values.find((v) => v.field_id === f.id)?.value)) ||
+    editableFields.some((f) => !isEmptyValue(saved[f.id])) ||
     (canEditFiles && files.length > 0);
   const editButtonLabel = hasFilledData ? "Редактировать" : "Заполнить";
   const EditIcon = hasFilledData ? Pencil : ClipboardPen;
@@ -340,39 +356,51 @@ function RequestCard() {
           </div>
 
           <TabsContent value="work" className="mt-5 space-y-4">
-            {initiatorFields.length === 0 && orphan.length === 0 ? (
-              <p className="text-sm text-muted-foreground">У этого вида заявки нет полей прораба</p>
-            ) : (
+            {fieldsByOwner.size === 0 && orphan.length === 0 && (
+              <p className="text-sm text-muted-foreground">У этого вида заявки нет полей</p>
+            )}
+            {(fieldsByOwner.has("initiator") || orphan.length > 0) && (
               <RequestFieldsBlock
-                ref={initiatorRef}
                 title="Данные прораба"
-                {...(initiatorHint ? { hint: initiatorHint } : {})}
-                requestId={r.id}
-                fields={initiatorFields}
+                hint={initiatorHint}
+                fields={fieldsByOwner.get("initiator") ?? []}
                 values={values}
+                draft={valuesById}
                 orphanValues={orphan}
-                readOnly={initiatorReadOnly}
+                readOnly={!editing || !canEditInitiator}
+                disabled={saving}
                 requiredFieldIds={requiredIds}
-                onDirtyChange={onDirtyInitiator}
-                onDraftChange={onDraftChange}
+                onFieldChange={onFieldChange}
               />
             )}
 
-            {showOfficeSections && officeFields.length > 0 && (
+            {showOfficeSections && fieldsByOwner.has("office") && (
               <RequestFieldsBlock
-                ref={officeRef}
                 title="Данные офис-менеджера"
                 hint={officeHint}
-                requestId={r.id}
-                fields={officeFields}
+                fields={fieldsByOwner.get("office") ?? []}
                 values={values}
-                orphanValues={[]}
-                readOnly={officeReadOnly}
+                draft={valuesById}
+                readOnly={!editing || !canEditOffice}
+                disabled={saving}
                 requiredFieldIds={requiredIds}
-                onDirtyChange={onDirtyOffice}
-                onDraftChange={onDraftChange}
+                onFieldChange={onFieldChange}
               />
             )}
+
+            {[...fieldsByOwner].filter(([owner]) => isScenarioFieldOwner(owner)).map(([owner, group]) => (
+              <RequestFieldsBlock
+                key={owner}
+                title={roles.find((role) => role.code === owner)?.name ?? owner}
+                fields={group}
+                values={values}
+                draft={valuesById}
+                readOnly={!editing || !canEditOwner(owner)}
+                disabled={saving}
+                requiredFieldIds={requiredIds}
+                onFieldChange={onFieldChange}
+              />
+            ))}
 
             {showOfficeSections ? (
               <section className={cn(panelClass, "p-3 sm:p-4")}>
@@ -414,7 +442,7 @@ function RequestCard() {
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-base font-semibold tracking-tight">
                   Файлы
-                  {active.some((f) => f.field_type === "file" && requiredIds.has(f.id)) && (
+                  {requiredNow.some((f) => f.field_type === "file") && (
                     <span className="text-destructive"> *</span>
                   )}
                   {files.length > 0 && (
@@ -487,7 +515,7 @@ function RequestCard() {
                     Отмена
                   </Button>
                   <Button
-                    onClick={() => void saveAll().catch(() => undefined)}
+                    onClick={() => void saveAll().catch(showError)}
                     disabled={!dirty || saving}
                     className="h-10 flex-1 px-4 text-sm sm:h-9 sm:flex-none sm:shrink-0"
                   >
@@ -500,11 +528,11 @@ function RequestCard() {
                 missingRequired={missingRequired}
                 resultText={resultText}
                 fieldValues={values}
-                beforeChange={() =>
-                  editing ? saveAll({ silent: true, keepEditing: true }) : Promise.resolve()
+                beforeChange={(forward) =>
+                  dirty && (editing || forward) ? saveAll(true) : Promise.resolve()
                 }
                 onChanged={() => {
-                  setEditing(false);
+                  exitEditing();
                   refresh();
                 }}
                 className="min-w-0 sm:shrink-0"
