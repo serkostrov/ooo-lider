@@ -463,10 +463,11 @@ function StagesTab({ id }: { id: string }) {
           onMove={(ids) => reorder.mutate(ids)}
           header={
             <>
-              <span className={cn(thLabelClass, "w-14 shrink-0")}>N</span>
+              <span className="w-7 shrink-0" aria-hidden />
+              <span className={cn(thLabelClass, "w-14 shrink-0 text-center")}>N</span>
               <span className={cn(thLabelClass, "min-w-0 flex-1")}>Этап</span>
-              <span className={cn(thLabelClass, "hidden w-40 shrink-0 sm:block")}>Исполнитель</span>
-              <span className={cn(thLabelClass, "hidden w-40 shrink-0 md:block")}>Адресат</span>
+              <span className={cn(thLabelClass, "hidden w-32 shrink-0 xl:w-40 sm:block")}>Исполнитель</span>
+              <span className={cn(thLabelClass, "hidden w-32 shrink-0 xl:w-40 md:block")}>Адресат</span>
               <span className={cn(thLabelClass, "w-[7.5rem] shrink-0")}>Статус</span>
               <span className="w-[7.75rem] shrink-0" aria-hidden />
             </>
@@ -573,13 +574,13 @@ function StagePeopleCells({ s }: { s: ObjectStage }) {
   return (
     <>
       <span
-        className="hidden w-40 shrink-0 truncate text-muted-foreground sm:block"
+        className="hidden w-32 shrink-0 xl:w-40 truncate text-muted-foreground sm:block"
         title={executor ?? undefined}
       >
         {executor ?? "—"}
       </span>
       <span
-        className="hidden w-40 shrink-0 truncate text-muted-foreground md:block"
+        className="hidden w-32 shrink-0 xl:w-40 truncate text-muted-foreground md:block"
         title={confirmer ?? undefined}
       >
         {confirmer ?? "—"}
@@ -739,71 +740,67 @@ function StageEditRow({
       </Button>
     </div>
   );
-  return (
-    <div className="min-w-0 flex-1 space-y-2 py-1">
-      <div className={`flex min-w-0 items-center gap-3 text-sm ${s.is_excluded ? "opacity-70" : ""}`}>
-        {substages.length > 0 ? (
-          <button
-            type="button"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            title={collapsed ? "Развернуть подэтапы" : "Свернуть подэтапы"}
-            aria-expanded={!collapsed}
-            onClick={(e) => {
-              e.stopPropagation();
-              setCollapsed((v) => !v);
-            }}
-          >
-            {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-          </button>
-        ) : (
-          <span className="inline-block size-7 shrink-0" aria-hidden />
+  const renderStage = (stage: ObjectStage, nested: boolean) => (
+    <div className={cn("flex min-w-0 flex-1 items-center gap-3 py-1 text-sm", stage.is_excluded && "opacity-70")}>
+      {!nested && substages.length > 0 ? (
+        <button
+          type="button"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+          title={collapsed ? "Развернуть подэтапы" : "Свернуть подэтапы"}
+          aria-expanded={!collapsed}
+          onClick={(event) => {
+            event.stopPropagation();
+            setCollapsed((value) => !value);
+          }}
+        >
+          {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+        </button>
+      ) : (
+        <span className="inline-block size-7 shrink-0" aria-hidden />
+      )}
+      <StageCodeInline
+        stageId={stage.id}
+        code={stage.code || String(stage.number)}
+        editable={codeEditable}
+        className={nested ? "text-muted-foreground" : ""}
+      />
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          nested && "indent-3",
+          stage.is_excluded && "text-muted-foreground line-through",
         )}
-        <StageCodeInline stageId={s.id} code={s.code || String(s.number)} editable={codeEditable} />
-        <span className={`min-w-0 flex-1 truncate ${s.is_excluded ? "text-muted-foreground line-through" : ""}`} title={s.name}>
-          {s.name}
-          {substages.length > 0 && collapsed ? (
-            <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">+{substages.length}</span>
-          ) : null}
-        </span>
-        <StagePeopleCells s={s} />
-        <span className="flex w-[7.5rem] shrink-0 items-center">
-          {!s.is_excluded ? <StatusBadge name={s.status_name} color={s.status_color} /> : null}
-        </span>
-        {renderActions(s)}
-      </div>
+        title={stage.name}
+      >
+        {stage.name}
+        {!nested && substages.length > 0 && collapsed && (
+          <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">+{substages.length}</span>
+        )}
+      </span>
+      <StagePeopleCells s={stage} />
+      <span className="flex w-[7.5rem] shrink-0 items-center">
+        {!stage.is_excluded && <StatusBadge name={stage.status_name} color={stage.status_color} />}
+      </span>
+      {renderActions(stage)}
+    </div>
+  );
+
+  const canReorder = reordering && !reorderPending;
+  return (
+    <div className="min-w-0 flex-1 py-1">
+      {renderStage(s, false)}
       {substages.length > 0 && !collapsed && (
-        <div className="ml-6 border-l border-border/70 pl-3">
-          <Reorderable
-            items={substages}
-            disabled={!reordering || reorderPending}
-            onMove={onReorderChildren}
-            render={(child) => (
-              <div
-                className={`flex min-w-0 flex-1 items-center gap-3 py-1 text-sm ${child.is_excluded ? "opacity-70" : ""}`}
-              >
-                <StageCodeInline
-                  stageId={child.id}
-                  code={child.code || String(child.number)}
-                  editable={codeEditable}
-                  className="text-muted-foreground"
-                />
-                <span
-                  className={`min-w-0 flex-1 truncate ${child.is_excluded ? "text-muted-foreground line-through" : ""}`}
-                  title={child.name}
-                >
-                  {child.name}
-                </span>
-                <StagePeopleCells s={child} />
-                <span className="flex w-[7.5rem] shrink-0 items-center">
-                  {!child.is_excluded ? (
-                    <StatusBadge name={child.status_name} color={child.status_color} />
-                  ) : null}
-                </span>
-                {renderActions(child)}
-              </div>
-            )}
-          />
-        </div>
+        <Reorderable
+          className={cn(
+            // Компенсируем отступы внешней строки и место под её ручку перетаскивания.
+            "-mx-5 mt-1 h-auto rounded-none border-x-0 border-b-0 bg-transparent shadow-none",
+            canReorder && "-mr-21",
+          )}
+          items={substages}
+          disabled={!canReorder}
+          onMove={onReorderChildren}
+          render={(child) => renderStage(child, true)}
+        />
       )}
     </div>
   );
