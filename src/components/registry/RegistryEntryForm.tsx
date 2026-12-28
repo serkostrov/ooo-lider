@@ -15,6 +15,7 @@ import { showError } from "@/lib/format";
 import { mskToday } from "@/lib/dates";
 import { openFile } from "@/lib/files";
 import { fieldLabelClass, fieldStackClass } from "@/lib/ui";
+import { RegistryAttachments } from "./RegistryAttachments";
 import { RegistryFieldInput } from "./RegistryFieldInputs";
 import {
   systemValue,
@@ -357,6 +358,14 @@ export function RegistryEntryForm({
               }
             />
           ),
+        )}
+
+        {entry ? (
+          <RegistryAttachments entryId={entry.id} />
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Прикрепить файлы можно после сохранения записи.
+          </p>
         )}
 
         <div className="flex flex-wrap gap-3 pt-1">
