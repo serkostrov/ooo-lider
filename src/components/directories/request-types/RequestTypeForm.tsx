@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { showError } from "@/lib/format";
 import { looksLikeEmailField } from "@/lib/validation";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,10 +58,14 @@ export function RequestTypeForm({
     () => type?.email_subtitle?.trim() || DEFAULT_EMAIL_SUBTITLE,
   );
   const [blankTemplateId, setBlankTemplateId] = useState(type?.blank_template_id ?? "");
+  const [additionalIds, setAdditionalIds] = useState(type?.additional_blank_template_ids ?? []);
   const [usesReps, setUsesReps] = useState(type?.uses_representatives ?? false);
   const [active, setActive] = useState(type?.is_active ?? true);
 
   const selectedTemplate = templates.find((t) => t.id === blankTemplateId) ?? null;
+  const additionalTemplates = templates.filter(
+    (t) => t.id !== blankTemplateId && t.engine && (additionalIds.includes(t.id) || (t.is_active && !t.is_draft)),
+  );
   const isGeotrest = selectedTemplate?.engine === "geotrest_message";
   const docTemplate = selectedTemplate?.engine ?? type?.doc_template ?? null;
 
@@ -86,6 +91,7 @@ export function RequestTypeForm({
         email_title: geotrest ? null : emptyToNull(emailTitle),
         email_subtitle: geotrest ? null : emptyToNull(emailSubtitle),
         blank_template_id: emptyToNull(blankTemplateId),
+        additional_blank_template_ids: additionalIds.filter((id) => id !== blankTemplateId),
         doc_template: engine,
         uses_representatives: usesReps,
         is_active: active,
@@ -152,12 +158,13 @@ export function RequestTypeForm({
       <Field label="Название (надпись на кнопке)" required>
         <Input value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} className="h-9 text-sm" />
       </Field>
-      <Field label="Шаблон бланка">
+      <Field label="Основной шаблон бланка">
         <Select
           value={blankTemplateId || NONE}
           onValueChange={(v) => {
             const next = v === NONE ? "" : v;
             setBlankTemplateId(next);
+            setAdditionalIds((ids) => ids.filter((id) => id !== next));
             const tpl = templates.find((t) => t.id === next);
             if (tpl?.engine === "geotrest_message") {
               setSendByEmail(false);
@@ -195,6 +202,39 @@ export function RequestTypeForm({
           .
         </p>
       </Field>
+      {additionalTemplates.length > 0 && (
+        <fieldset className="space-y-2" disabled={readOnly}>
+          <legend className="text-sm font-medium">Шаблоны дополнительных писем</legend>
+          <p className="text-xs text-muted-foreground">
+            Офис-менеджер сможет выбрать их вручную после отправки основной заявки.
+          </p>
+          <div
+            role="region"
+            aria-label="Список шаблонов дополнительных писем"
+            tabIndex={0}
+            className="max-h-48 space-y-2 overflow-y-auto rounded-md border border-border p-3"
+          >
+            {additionalTemplates.map((template) => {
+              const checked = additionalIds.includes(template.id);
+              return (
+                <label key={template.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={checked}
+                    disabled={readOnly || (!checked && (!template.is_active || template.is_draft))}
+                    onCheckedChange={(value) =>
+                      setAdditionalIds((ids) =>
+                        value === true ? [...ids, template.id] : ids.filter((id) => id !== template.id),
+                      )
+                    }
+                  />
+                  {template.name}
+                  {(!template.is_active || template.is_draft) && " (неактивен)"}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       {isGeotrest ? (
         <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           Геотрест уходит сообщением в Max — отправка на почту для этого вида отключена.

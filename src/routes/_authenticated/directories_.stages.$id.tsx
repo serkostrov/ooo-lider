@@ -24,6 +24,7 @@ import { STAGES_KEY, useStageTemplatesFull } from "@/components/directories/stag
 import { StageMainForm } from "@/components/directories/stages/StageMainForm";
 import { StageConditions } from "@/components/directories/stages/StageConditions";
 import { StagePredecessors } from "@/components/directories/stages/StagePredecessors";
+import { StageSubstageTemplates } from "@/components/directories/stages/StageSubstageTemplates";
 import { StageSteps } from "@/components/directories/stages/StageSteps";
 
 export const Route = createFileRoute("/_authenticated/directories_/stages/$id")({
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/directories_/stages/$id")(
   head: () => ({ meta: [{ title: "Этап — Лидер" }] }),
 });
 
-type StageTab = "main" | "conditions" | "predecessors" | "steps";
+type StageTab = "main" | "conditions" | "predecessors" | "steps" | "substages";
 
 function StageCardPage() {
   const { id } = Route.useParams();
@@ -114,9 +115,12 @@ function StageCardPage() {
         onValueChange={(v) => setTab(v as StageTab)}
         className="flex flex-col gap-6"
       >
-        <TabsList className={cn(tabsListClass, "mb-0")}>
+        <TabsList className={cn(tabsListClass, "mb-0 h-auto flex-wrap justify-start")}>
           <TabsTrigger value="main" className={tabTriggerClass}>
             Основное
+          </TabsTrigger>
+          <TabsTrigger value="substages" className={tabTriggerClass} disabled={isNew}>
+            Подэтапы
           </TabsTrigger>
           <TabsTrigger value="conditions" className={tabTriggerClass} disabled={isNew}>
             Условия
@@ -144,6 +148,7 @@ function StageCardPage() {
               onCreated={(newId) => navigate({ to: "/directories/stages/$id", params: { id: newId }, replace: true })}
             />
           ) : null}
+          {stage && tab === "substages" ? <StageSubstageTemplates templateId={stage.id} /> : null}
           {stage && tab === "conditions" ? <StageConditions templateId={stage.id} readOnly={readOnly} /> : null}
           {stage && tab === "predecessors" ? (
             <StagePredecessors templateId={stage.id} allStages={stages} readOnly={readOnly} />

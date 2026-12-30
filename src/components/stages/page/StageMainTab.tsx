@@ -60,6 +60,9 @@ function draftFrom(stage: ObjectStage) {
     executor_id: stage.executor_id ?? "",
     coexecutor_id: stage.coexecutor_id ?? "",
     confirmer_id: stage.confirmer_id ?? "",
+    duration_days: stage.duration_days?.toString() ?? "",
+    outgoing_doc: stage.outgoing_doc ?? "",
+    expected_doc: stage.expected_doc ?? "",
     start_date: stage.start_date ?? "",
     due_date: stage.due_date ?? "",
     doc_sent_at: stage.doc_sent_at ?? "",
@@ -83,7 +86,9 @@ export const StageMainTab = forwardRef<
   const responseDue =
     v.doc_sent_at && typeof respDays === "number" ? addDays(v.doc_sent_at, respDays) : "";
 
+  const editSubstageSettings = !!stage.parent_id && is_admin && editing;
   const showDoc =
+    editSubstageSettings ||
     !!stage.outgoing_doc ||
     !!stage.expected_doc ||
     !!v.doc_sent_at ||
@@ -96,7 +101,10 @@ export const StageMainTab = forwardRef<
       if (!v.executor_id) throw new Error("Укажите исполнителя — кто делает этап");
       const rd = toIntOrNull(v.response_days);
       const rm = toIntOrNull(v.remind_days);
-      if (rd === "bad" || rm === "bad") throw new Error("Дни — целое число от 0 или пусто");
+      const duration = toIntOrNull(v.duration_days);
+      if (rd === "bad" || rm === "bad" || (editSubstageSettings && duration === "bad")) {
+        throw new Error("Дни — целое число от 0 или пусто");
+      }
       if (v.start_date && v.due_date && v.due_date < v.start_date) throw new Error("Срок окончания раньше даты начала");
       const d = (x: string) => x || null;
       const { error } = await supabase
@@ -112,6 +120,11 @@ export const StageMainTab = forwardRef<
           response_received_at: d(v.response_received_at),
           remind_days: rm,
           note: v.note.trim() || null,
+          ...(editSubstageSettings && duration !== "bad" ? {
+            duration_days: duration,
+            outgoing_doc: d(v.outgoing_doc.trim()),
+            expected_doc: d(v.expected_doc.trim()),
+          } : {}),
         })
         .eq("id", stage.id);
       if (error) throw error;
@@ -228,6 +241,18 @@ export const StageMainTab = forwardRef<
       <Block>
         <Section title="Сроки">
           <div className="flex flex-wrap gap-x-10 gap-y-3">
+            {stage.parent_id && (editSubstageSettings ? (
+              <Field label="Срок подэтапа, дней">
+                <Input
+                  value={v.duration_days}
+                  onChange={(e) => set("duration_days", e.target.value)}
+                  inputMode="numeric"
+                  className="h-9 w-[5.5rem] text-sm tabular-nums"
+                />
+              </Field>
+            ) : stage.duration_days !== null ? (
+              <Readout label="Срок подэтапа, дней" value={stage.duration_days.toString()} />
+            ) : null)}
             {workOn ? (
               <>
                 <Field label="Дата начала">{date("start_date")}</Field>
@@ -278,6 +303,16 @@ export const StageMainTab = forwardRef<
           >
             <div className="space-y-3">
               <TemplateSamples templateId={stage.template_id} />
+              {editSubstageSettings && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Исходящий документ">
+                    <Input value={v.outgoing_doc} onChange={(e) => set("outgoing_doc", e.target.value)} />
+                  </Field>
+                  <Field label="Ожидаемый документ">
+                    <Input value={v.expected_doc} onChange={(e) => set("expected_doc", e.target.value)} />
+                  </Field>
+                </div>
+              )}
               <div className="flex flex-wrap gap-x-10 gap-y-3">
                 {workOn ? (
                   <>

@@ -5,6 +5,7 @@ import { sendEmail } from "../_shared/send.ts";
 
 type Body = {
   request_id?: string;
+  additional_template_id?: string;
   to?: string;
   subject?: string;
   text?: string;
@@ -63,8 +64,9 @@ Deno.serve(async (req) => {
   const filename = (body.filename ?? "").trim();
   const contentBase64 = (body.content_base64 ?? "").trim();
   const requestId = (body.request_id ?? "").trim();
-  if (!to || !filename || !contentBase64 || !requestId) {
-    return json({ error: "to, filename, content_base64, request_id обязательны" }, 400);
+  const additionalId = (body.additional_template_id ?? "").trim();
+  if (!to || !requestId) {
+    return json({ error: "Укажите заявку и email получателя" }, 400);
   }
   if (contentBase64.length > 12_000_000) {
     return json({ error: "файл слишком большой" }, 413);
@@ -85,6 +87,44 @@ Deno.serve(async (req) => {
     return json({ error: "Нет доступа к заявке" }, 403);
   }
 
+  let expectsAttachment = true;
+  if (additionalId) {
+    if (isOffice !== true) return json({ error: "Нужна роль офис-менеджера" }, 403);
+    const { data: request, error: requestError } = await userClient
+      .from("requests")
+      .select("status, request_type_id")
+      .eq("id", requestId)
+      .maybeSingle();
+    if (requestError || !request) return json({ error: "Нет доступа к заявке" }, 403);
+    if (!["sent", "accepted", "done"].includes(request.status)) {
+      return json({ error: "Сначала отправьте основную заявку" }, 409);
+    }
+
+    const [typeResult, templateResult] = await Promise.all([
+      userClient.from("request_types")
+        .select("additional_blank_template_ids, blank_template_id")
+        .eq("id", request.request_type_id).is("deleted_at", null).maybeSingle(),
+      userClient.from("request_blank_templates")
+        .select("format, engine").eq("id", additionalId)
+        .eq("is_active", true).eq("is_draft", false).is("deleted_at", null).maybeSingle(),
+    ]);
+    const type = typeResult.data;
+    const template = templateResult.data;
+    if (typeResult.error || templateResult.error || !template?.engine ||
+        type?.blank_template_id === additionalId ||
+        !type?.additional_blank_template_ids.includes(additionalId)) {
+      return json({ error: "Шаблон дополнительного письма недоступен для этой заявки" }, 403);
+    }
+    expectsAttachment = template.format !== "message";
+    if (!body.subject?.trim() || !body.text?.trim()) {
+      return json({ error: "Укажите тему и текст дополнительного письма" }, 400);
+    }
+  }
+
+  if (expectsAttachment && (!filename || !contentBase64)) {
+    return json({ error: "Приложите бланк заявки" }, 400);
+  }
+
   const cfg = notifyConfig();
   if (!cfg.smtpHost || !cfg.smtpUser || !cfg.smtpPass) {
     return json({
@@ -101,16 +141,15 @@ Deno.serve(async (req) => {
     "Во вложении бланк заявки ООО «Лидер».";
 
   try {
-    const bytes = decodeBase64(contentBase64);
-    await sendEmail(to, subject, text, {
+    await sendEmail(to, subject, text, expectsAttachment ? {
       attachments: [
         {
           filename,
-          content: bytes,
+          content: decodeBase64(contentBase64),
           contentType: body.content_type || undefined,
         },
       ],
-    });
+    } : undefined);
     return json({ ok: true, to, filename });
   } catch (e) {
     return json(

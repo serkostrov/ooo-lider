@@ -22,6 +22,7 @@ import {
   type ObjectDraft,
 } from "@/components/objects/ObjectCardFields";
 import { MembersPicker } from "@/components/objects/MembersPicker";
+import { useSubstageTemplates } from "@/components/directories/stages/data";
 import { StagesPicker, useAvailableTemplates } from "@/components/objects/StagesPicker";
 
 export const Route = createFileRoute("/_authenticated/objects_/new")({
@@ -39,6 +40,8 @@ function NewObjectPage() {
   const [draft, setDraft] = useState<ObjectDraft>(EMPTY_DRAFT);
   const [members, setMembers] = useState<string[]>([]);
   const [stageIds, setStageIds] = useState<string[] | null>(null);
+  const [excludedSubstageIds, setExcludedSubstageIds] = useState<string[]>([]);
+  const substages = useSubstageTemplates("all", is_admin);
   const { templates, isLoading } = useAvailableTemplates();
   const { data: profiles = [] } = useActiveProfiles();
   const { data: roles = [] } = useRolesForMembers();
@@ -82,6 +85,7 @@ function NewObjectPage() {
         p_object: payload,
         p_member_ids: memberIds,
         p_template_ids: stageIds ?? [],
+        p_excluded_substage_ids: excludedSubstageIds,
       });
       if (error) throw error;
       return data as string;
@@ -190,12 +194,30 @@ function NewObjectPage() {
               />
             </div>
           )}
-          {step === 2 && (
+          {step === 2 && substages.isPending && (
+            <p className="text-sm text-muted-foreground">Загружаем подэтапы…</p>
+          )}
+          {step === 2 && substages.isError && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <p>Не удалось загрузить подэтапы.</p>
+              <Button variant="outline" size="sm" onClick={() => void substages.refetch()}>
+                Повторить загрузку
+              </Button>
+            </div>
+          )}
+          {step === 2 && substages.data && (
             <StagesPicker
               templates={templates}
               selected={stageIds ?? []}
               onChange={setStageIds}
               members={memberProfiles}
+              substages={{
+                templates: substages.data,
+                excluded: excludedSubstageIds,
+                onToggle: (id, checked) => setExcludedSubstageIds((ids) =>
+                  checked ? ids.filter((excluded) => excluded !== id) : [...ids, id],
+                ),
+              }}
             />
           )}
         </div>
@@ -216,7 +238,7 @@ function NewObjectPage() {
               Далее
             </Button>
           ) : (
-            <Button onClick={() => create.mutate()} disabled={create.isPending} className="h-9 px-5 text-sm">
+            <Button onClick={() => create.mutate()} disabled={create.isPending || !substages.isSuccess || isLoading} className="h-9 px-5 text-sm">
               {create.isPending ? "Создание…" : `Создать объект (${stageIds?.length ?? 0} этапов)`}
             </Button>
           )}

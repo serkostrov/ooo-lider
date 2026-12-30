@@ -32,14 +32,38 @@ import {
   objectCtxToFlat,
   overlayIntegralOnMap,
   overlayTechnadzorOnMap,
+  renderTemplateLive,
   resolveExcelColumnValues,
   resolveTableRows,
 } from "./blankResolve";
-import { parseBlankConfig } from "@/components/directories/blank-templates/data";
+import { parseBlankConfig, type BlankTemplate } from "@/components/directories/blank-templates/data";
 import { presetConfigForEngine } from "@/components/directories/blank-constructor/enginePresets";
 import type { BlankConfig, BlankEngine } from "@/components/directories/blank-constructor/types";
 import { resolveEmailSubtitle, resolveEmailTitle } from "./emailCopy";
 import { formatDate } from "@/lib/format";
+
+export async function prepareAdditionalLetter(
+  r: RequestRow,
+  values: FieldValue[],
+  template: BlankTemplate,
+) {
+  const subject = `${template.name} · заявка №${r.number}`;
+  if (template.format !== "message") {
+    return { subject, text: "Во вложении дополнительный бланк заявки ООО «Лидер»." };
+  }
+  const [fields, objectCtx] = await Promise.all([
+    loadFields(r.request_type_id),
+    loadObjectCtx(r.object_id),
+  ]);
+  const map = buildDocValueMap({
+    requestNumber: r.number,
+    callDate: r.call_date,
+    values,
+    fields,
+    object: objectCtxToFlat(objectCtx),
+  });
+  return { subject, text: renderTemplateLive(template.config.messageTemplate, map) };
+}
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -147,9 +171,21 @@ export async function sendRequestDocEmail(args: {
   subject?: string;
   /** Текст сопроводительного письма. */
   text?: string;
+  additionalTemplate?: BlankTemplate;
 }): Promise<{ ok: true; to: string; filename: string } | { ok: false; error: string }> {
   const to = args.to.trim();
   if (!to) return { ok: false, error: "Не указан email получателя" };
+
+  const additional = args.additionalTemplate;
+  if (additional?.format === "message") {
+    return sendEmail({
+      request_id: args.r.id,
+      additional_template_id: additional.id,
+      to,
+      subject: (args.subject ?? "").trim(),
+      text: (args.text ?? "").trim(),
+    });
+  }
 
   const { data: typeRow, error: typeErr } = await supabase
     .from("request_types")
@@ -158,7 +194,7 @@ export async function sendRequestDocEmail(args: {
     .maybeSingle();
   if (typeErr) return { ok: false, error: typeErr.message };
 
-  const kind = (typeRow?.doc_template ?? null) as PreviewKind | null;
+  const kind = (additional ? additional.engine : typeRow?.doc_template ?? null) as PreviewKind | null;
   if (kind === "geotrest_message") {
     return {
       ok: false,
@@ -174,9 +210,9 @@ export async function sendRequestDocEmail(args: {
     return { ok: false, error: "У этого вида заявки нет бланка для отправки" };
   }
 
-  let blankConfig: BlankConfig | null = null;
+  let blankConfig: BlankConfig | null = additional?.config ?? null;
   const engine = kind as BlankEngine;
-  if (typeRow?.blank_template_id) {
+  if (!additional && typeRow?.blank_template_id) {
     const { data: tpl } = await supabase
       .from("request_blank_templates")
       .select("config, format, engine")
@@ -195,7 +231,9 @@ export async function sendRequestDocEmail(args: {
   const [fields, objectCtx, draftRes] = await Promise.all([
     loadFields(args.r.request_type_id),
     loadObjectCtx(args.r.object_id),
-    supabase.from("requests").select("doc_draft" as never).eq("id", args.r.id).maybeSingle(),
+    additional
+      ? Promise.resolve({ data: null, error: null })
+      : supabase.from("requests").select("doc_draft" as never).eq("id", args.r.id).maybeSingle(),
   ]);
   if (draftRes.error) return { ok: false, error: draftRes.error.message };
   const draft = (draftRes.data as { doc_draft?: RequestDocDraft | null } | null)?.doc_draft ?? null;
@@ -240,7 +278,12 @@ export async function sendRequestDocEmail(args: {
       fields,
       objectCtx: objectCtx.lab,
     });
-    input = { ...input, letterOverride: labMosgazLetterBody(input) };
+    input = {
+      ...input,
+      letterOverride: additional && blankConfig.faxBody.trim()
+        ? renderTemplateLive(blankConfig.faxBody, valueMap)
+        : labMosgazLetterBody(input),
+    };
     if (draft?.template === kind && draft.mosgaz) {
       input = {
         ...input,
@@ -306,17 +349,29 @@ export async function sendRequestDocEmail(args: {
     (args.text ?? "").trim() ||
     resolveEmailSubtitle(typeMeta?.email_subtitle, copyVars, valueMap);
 
-  const { data, error } = await supabase.functions.invoke("send-request-doc", {
-    body: {
-      request_id: args.r.id,
-      to,
-      subject,
-      text,
-      filename,
-      content_base64: arrayBufferToBase64(buf),
-      content_type: mime,
-    },
+  return sendEmail({
+    request_id: args.r.id,
+    ...(additional ? { additional_template_id: additional.id } : {}),
+    to,
+    subject,
+    text,
+    filename,
+    content_base64: arrayBufferToBase64(buf),
+    content_type: mime,
   });
+}
+
+async function sendEmail(body: {
+  request_id: string;
+  additional_template_id?: string;
+  to: string;
+  subject?: string;
+  text?: string;
+  filename?: string;
+  content_base64?: string;
+  content_type?: string;
+}): Promise<{ ok: true; to: string; filename: string } | { ok: false; error: string }> {
+  const { data, error } = await supabase.functions.invoke("send-request-doc", { body });
 
   if (error) {
     const ctx = (error as { context?: Response }).context;
@@ -351,5 +406,5 @@ export async function sendRequestDocEmail(args: {
     const msg = res?.detail ? `${res.error}: ${res.detail}` : res?.error;
     return { ok: false, error: msg || "Не удалось отправить письмо" };
   }
-  return { ok: true, to: res.to || to, filename: res.filename || filename };
+  return { ok: true, to: res.to || body.to, filename: res.filename || body.filename || "" };
 }

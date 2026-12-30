@@ -136,16 +136,18 @@ export function useBlankTemplateUsages() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("request_types")
-        .select("id, name, is_active, blank_template_id")
-        .is("deleted_at", null)
-        .not("blank_template_id", "is", null);
+        .select("id, name, is_active, blank_template_id, additional_blank_template_ids")
+        .is("deleted_at", null);
       if (error) throw error;
       const map = new Map<string, BlankTemplateUsage[]>();
       for (const t of data ?? []) {
-        const tid = t.blank_template_id as string;
-        const list = map.get(tid) ?? [];
-        list.push({ id: t.id, name: t.name, is_active: t.is_active });
-        map.set(tid, list);
+        const ids = new Set([t.blank_template_id, ...(t.additional_blank_template_ids ?? [])]);
+        for (const id of ids) {
+          if (!id) continue;
+          const list = map.get(id) ?? [];
+          list.push({ id: t.id, name: t.name, is_active: t.is_active });
+          map.set(id, list);
+        }
       }
       return map;
     },

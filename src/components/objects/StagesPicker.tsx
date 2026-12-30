@@ -3,7 +3,7 @@ import { Flag, ListChecks, Search } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useRoles, useStageTemplatesFull, useWorkTypes, type StageTemplate } from "@/components/directories/stages/data";
+import { useRoles, useStageTemplatesFull, useWorkTypes, type StageTemplate, type SubstageTemplate } from "@/components/directories/stages/data";
 import type { ProfileShort } from "./data";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +35,7 @@ export function StagesPicker({
   onChange,
   members,
   onObjectCounts,
+  substages,
 }: {
   templates: StageTemplate[];
   selected: string[];
@@ -43,12 +44,28 @@ export function StagesPicker({
   members?: ProfileShort[];
   /** Сколько раз шаблон уже стоит на объекте (повторы разрешены). */
   onObjectCounts?: Record<string, number>;
+  substages?: {
+    templates: SubstageTemplate[];
+    excluded: string[];
+    onToggle: (id: string, checked: boolean) => void;
+  };
 }) {
   const { data: workTypes = [] } = useWorkTypes();
   const { data: roles = [] } = useRoles();
   const [query, setQuery] = useState("");
   const roleName = (code: string | null) => (code ? roles.find((r) => r.code === code)?.name ?? code : "");
   const counts = onObjectCounts ?? {};
+
+  const childrenByParent = useMemo(() => {
+    const groups = new Map<string, SubstageTemplate[]>();
+    for (const child of substages?.templates ?? []) {
+      const siblings = groups.get(child.parent_template_id) ?? [];
+      siblings.push(child);
+      groups.set(child.parent_template_id, siblings);
+    }
+    return groups;
+  }, [substages?.templates]);
+  const excludedSubstages = new Set(substages?.excluded);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -57,9 +74,10 @@ export function StagesPicker({
       (t) =>
         t.name.toLowerCase().includes(q) ||
         String(t.number).includes(q) ||
+        childrenByParent.get(t.id)?.some((child) => child.name.toLowerCase().includes(q)) ||
         (t.executor_role && roleName(t.executor_role).toLowerCase().includes(q)),
     );
-  }, [templates, query, roles]);
+  }, [templates, query, roles, childrenByParent]);
 
   const sel = new Set(selected);
   const groups = [
@@ -89,7 +107,9 @@ export function StagesPicker({
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
         <ListChecks className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
-          Номера слева — из справочника. Тот же этап можно добавить ещё раз.
+          {substages
+            ? "Подэтапы отмечены вместе с этапом. Снимите отметку с тех, которые не нужны в этом объекте."
+            : "Номера слева — из справочника. Тот же этап можно добавить ещё раз."}
           {alreadyOnObject > 0 ? (
             <>
               {" "}
@@ -183,6 +203,7 @@ export function StagesPicker({
                   {g.items.map((t) => {
                     const on = sel.has(t.id);
                     const onObj = counts[t.id] ?? 0;
+                    const children = childrenByParent.get(t.id) ?? [];
                     return (
                       <li key={t.id}>
                         <label
@@ -220,6 +241,26 @@ export function StagesPicker({
                             />
                           )}
                         </label>
+                        {substages && children.length > 0 && (
+                          <ul className="mb-2 ml-6 mr-3.5 border-l border-border pl-3 sm:ml-[3.875rem]" aria-label={`Подэтапы: ${t.name}`}>
+                            {children.map((child) => (
+                              <li key={child.id}>
+                                <label className={cn(
+                                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm",
+                                  on ? "cursor-pointer hover:bg-muted/35" : "text-muted-foreground",
+                                )}>
+                                  <Checkbox
+                                    className="mt-0.5 size-4 shrink-0"
+                                    checked={on && !excludedSubstages.has(child.id)}
+                                    disabled={!on}
+                                    onCheckedChange={(checked) => substages.onToggle(child.id, checked === true)}
+                                  />
+                                  <span className="min-w-0 break-words">{child.name}</span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}

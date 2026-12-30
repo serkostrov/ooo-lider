@@ -33,12 +33,13 @@ import { RequestFieldsBlock } from "@/components/requests/card/RequestFieldsBloc
 import { RequestHeader } from "@/components/requests/card/RequestHeader";
 import { RequestStatusActions, RequestStatusStepper } from "@/components/requests/card/RequestProgress";
 import { RequestComments, commentsQuery } from "@/components/requests/card/RequestComments";
+import { AdditionalRequestLetter } from "@/components/requests/card/AdditionalRequestLetter";
 import { RequestDocPreviewButton } from "@/components/requests/card/RequestDocPreview";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { isFieldVisible } from "@/lib/request-field-visibility";
 import { fieldLabelClass, fieldStackClass, panelClass, tabsListClass, tabTriggerClass } from "@/lib/ui";
-import { useProfile } from "@/lib/profile";
+import { hasRole, useProfile } from "@/lib/profile";
 import {
   canDeleteRequest,
   canEditRequestFieldOwner,
@@ -522,6 +523,9 @@ function RequestCard() {
                     {saving ? "Сохранение…" : "Сохранить"}
                   </Button>
                 </div>
+              )}
+              {hasRole(me, "office") && ["sent", "accepted", "done"].includes(r.status) && (
+                <AdditionalRequestLetter key={r.id} r={r} values={values} />
               )}
               <RequestStatusActions
                 r={r}

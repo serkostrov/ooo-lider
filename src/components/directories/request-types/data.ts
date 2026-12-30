@@ -24,6 +24,7 @@ export type RequestType = {
   doc_template: string | null;
   /** Шаблон из справочника «Шаблоны бланков». */
   blank_template_id: string | null;
+  additional_blank_template_ids: string[];
 };
 
 export type FieldType = (typeof FIELD_TYPES_SRC)[number]["v"];

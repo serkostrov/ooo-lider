@@ -1,19 +1,27 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { showError } from "@/lib/format";
 import { useProfile } from "@/lib/profile";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useSubstageTemplates } from "@/components/directories/stages/data";
 import { Field } from "@/components/directories/common";
 import { ReorderModeButton } from "@/components/directories/ReorderModeButton";
 import { Reorderable } from "@/components/directories/stages/Reorderable";
 import { cn } from "@/lib/utils";
 import { StatusBadge, useObjectStages, useRefreshStages, type ObjectStage } from "../data";
+
+const MANUAL = "manual";
+
+type SubstageDraft = { id?: string; templateId: string; name: string; description: string };
 
 /** Блок подэтапов на карточке родительского этапа. */
 export function StageSubstages({
@@ -25,29 +33,68 @@ export function StageSubstages({
 }) {
   const { is_admin } = useProfile();
   const refresh = useRefreshStages();
+  const qc = useQueryClient();
+  const sourcesKey = ["object-substage-sources", parent.id] as const;
+  const parentTemplateId = is_admin && !parent.parent_id ? parent.template_id : null;
+  const templates = useSubstageTemplates(parentTemplateId);
+  const sources = useQuery({
+    queryKey: sourcesKey,
+    enabled: parentTemplateId !== null,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("object_stages")
+        .select("substage_template_id, deleted_at")
+        .eq("parent_id", parent.id)
+        .not("substage_template_id", "is", null);
+      if (error) throw error;
+      return data;
+    },
+  });
+  const availableTemplates = sources.data
+    ? (templates.data ?? []).filter((template) => !sources.data.some(
+        (stage) => stage.substage_template_id === template.id && !stage.deleted_at,
+      ))
+    : [];
+  const refreshSubstages = async (stageId = parent.id) => {
+    refresh(objectId, stageId);
+    await qc.invalidateQueries({ queryKey: sourcesKey });
+  };
   const { data: stages = [] } = useObjectStages(objectId);
   const children = stages.filter((s) => s.parent_id === parent.id);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
+  const openChildren = children.filter((s) => !s.is_closed);
+  const closedChildren = children.filter((s) => s.is_closed);
+  const [draft, setDraft] = useState<SubstageDraft | null>(null);
   const [reordering, setReordering] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
-  const add = useMutation({
-    mutationFn: async () => {
-      const n = name.trim();
-      if (!n) throw new Error("Укажите название");
-      const { data, error } = await supabase.rpc("add_object_substage", {
-        p_parent_id: parent.id,
-        p_name: n,
-      });
+  const save = useMutation({
+    mutationFn: async (item: SubstageDraft) => {
+      if (!item.id && item.templateId !== MANUAL) {
+        const { error } = await supabase.rpc("add_object_substage_from_template", {
+          p_parent_id: parent.id,
+          p_template_id: item.templateId,
+        });
+        if (error) throw error;
+        return;
+      }
+
+      const name = item.name.trim();
+      if (!name) throw new Error("Укажите название");
+      const description = item.description.trim();
+      const { error } = item.id
+        ? await supabase.from("object_stages").update({ name, description: description || null })
+            .eq("id", item.id).eq("parent_id", parent.id).is("deleted_at", null)
+        : await supabase.rpc("add_object_substage", {
+            p_parent_id: parent.id,
+            p_name: name,
+            ...(description ? { p_description: description } : {}),
+          });
       if (error) throw error;
-      return data as string;
     },
-    onSuccess: () => {
-      toast.success("Подэтап добавлен");
-      setOpen(false);
-      setName("");
-      refresh(objectId, parent.id);
+    onSuccess: async (_, item) => {
+      setDraft(null);
+      toast.success(item.id ? "Подэтап сохранён" : "Подэтап добавлен");
+      await refreshSubstages(item.id);
     },
     onError: showError,
   });
@@ -69,14 +116,80 @@ export function StageSubstages({
       const { error } = await supabase.rpc("delete_object_stage", { p_stage_id: stageId });
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("Подэтап удалён");
-      refresh(objectId, parent.id);
+      await refreshSubstages();
     },
     onError: showError,
   });
 
   if (parent.parent_id) return null;
+
+  const restoring = sources.data?.some(
+    (source) => source.substage_template_id === draft?.templateId && source.deleted_at,
+  );
+
+  const renderRow = (s: ObjectStage) => (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 text-sm">
+      <Link
+        to="/objects/$id/stages/$stageId"
+        params={{ id: objectId, stageId: s.id }}
+        className="w-12 shrink-0 font-semibold tabular-nums text-muted-foreground hover:text-primary"
+      >
+        {s.code}
+      </Link>
+      <Link
+        to="/objects/$id/stages/$stageId"
+        params={{ id: objectId, stageId: s.id }}
+        className="min-w-0 flex-1 truncate font-medium hover:underline"
+      >
+        {s.name}
+      </Link>
+      <StatusBadge name={s.status_name} color={s.status_color} />
+      {is_admin && !reordering && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
+          aria-label={`Редактировать «${s.name}»`}
+          onClick={() => setDraft({
+            id: s.id,
+            templateId: MANUAL,
+            name: s.name,
+            description: s.description ?? "",
+          })}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      )}
+      {is_admin && !reordering && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground hover:text-destructive"
+          disabled={remove.isPending}
+          title="Удалить подэтап"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (
+              !window.confirm(
+                s.conditions_total > 0 || s.status_code !== "not_started"
+                  ? `Удалить подэтап ${s.code} «${s.name}»? Если есть заявки — удаление будет запрещено.`
+                  : `Удалить подэтап ${s.code} «${s.name}»?`,
+              )
+            ) {
+              return;
+            }
+            remove.mutate(s.id);
+          }}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <section className="space-y-3 rounded-md border border-border bg-card p-4">
@@ -110,7 +223,8 @@ export function StageSubstages({
                 disabled={reorder.isPending}
               />
             )}
-            <Button type="button" size="icon" className="size-8" onClick={() => setOpen(true)} title="Добавить подэтап">
+            <Button type="button" size="icon" className="size-8" onClick={() => setDraft({ templateId: MANUAL, name: "", description: "" })}
+              aria-label="Добавить подэтап" title="Добавить подэтап">
               <Plus className="size-4" />
             </Button>
           </div>
@@ -126,79 +240,105 @@ export function StageSubstages({
 
       {children.length === 0 ? (
         <p className="text-sm text-muted-foreground">Пока нет подэтапов</p>
-      ) : collapsed ? null : (
+      ) : collapsed ? null : is_admin && reordering ? (
         <Reorderable
           items={children}
-          disabled={!is_admin || !reordering || reorder.isPending}
+          disabled={reorder.isPending}
           onMove={(ids) => reorder.mutate(ids)}
-          render={(s) => (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 text-sm">
-              <Link
-                to="/objects/$id/stages/$stageId"
-                params={{ id: objectId, stageId: s.id }}
-                className="w-12 shrink-0 font-semibold tabular-nums text-muted-foreground hover:text-primary"
-              >
-                {s.code}
-              </Link>
-              <Link
-                to="/objects/$id/stages/$stageId"
-                params={{ id: objectId, stageId: s.id }}
-                className="min-w-0 flex-1 truncate font-medium hover:underline"
-              >
-                {s.name}
-              </Link>
-              <StatusBadge name={s.status_name} color={s.status_color} />
-              {is_admin && !reordering && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 text-muted-foreground hover:text-destructive"
-                  disabled={remove.isPending}
-                  title="Удалить подэтап"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (
-                      !window.confirm(
-                        s.conditions_total > 0 || s.status_code !== "not_started"
-                          ? `Удалить подэтап ${s.code} «${s.name}»? Если есть заявки — удаление будет запрещено.`
-                          : `Удалить подэтап ${s.code} «${s.name}»?`,
-                      )
-                    ) {
-                      return;
-                    }
-                    remove.mutate(s.id);
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              )}
-            </div>
-          )}
+          render={renderRow}
         />
+      ) : (
+        <>
+          {openChildren.length > 0 && (
+            <Reorderable
+              items={openChildren}
+              disabled
+              onMove={reorder.mutate}
+              render={renderRow}
+            />
+          )}
+          {closedChildren.length > 0 && (
+            <Collapsible key={parent.id} className="rounded-md border border-border">
+              <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground">
+                <ChevronRight className="size-4 shrink-0 group-data-[state=open]:rotate-90" />
+                Закрытые
+                <span className="tabular-nums">{closedChildren.length}</span>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="border-t border-border">
+                <Reorderable
+                  items={closedChildren}
+                  disabled
+                  onMove={reorder.mutate}
+                  render={renderRow}
+                  className="rounded-none border-0"
+                />
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+        </>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={draft !== null} onOpenChange={(open) => {
+        if (!open && !save.isPending) setDraft(null);
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-lg">Новый подэтап</DialogTitle>
+            <DialogTitle>{draft?.id ? "Редактировать подэтап" : "Добавить подэтап"}</DialogTitle>
           </DialogHeader>
-          <Field label="Название">
-            <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 text-sm" autoFocus />
-          </Field>
-          <div className="flex gap-3 pt-2">
-            <Button
-              type="button"
-              className="h-9 px-4 text-sm"
-              disabled={add.isPending || !name.trim()}
-              onClick={() => add.mutate()}
-            >
-              {add.isPending ? "Создание…" : "Создать"}
-            </Button>
-            <Button type="button" variant="outline" className="h-9 text-sm" onClick={() => setOpen(false)}>
-              Отмена
-            </Button>
-          </div>
+          {draft && (
+            <form className="space-y-4" onSubmit={(event) => {
+              event.preventDefault();
+              if (!save.isPending) save.mutate(draft);
+            }}>
+              {!draft.id && availableTemplates.length > 0 && (
+                <Field label="Шаблон">
+                  <Select
+                    value={draft.templateId}
+                    onValueChange={(templateId) => setDraft({ ...draft, templateId })}
+                    disabled={save.isPending}
+                  >
+                    <SelectTrigger aria-label="Шаблон подэтапа">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={MANUAL}>Создать вручную</SelectItem>
+                      {availableTemplates.map((template) => {
+                        const removed = sources.data?.some((source) => source.substage_template_id === template.id);
+                        return (
+                          <SelectItem key={template.id} value={template.id}>
+                            {removed ? "Восстановить: " : ""}{template.name}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {!draft.id && (templates.isError || sources.isError) && (
+                <Button type="button" variant="outline" size="sm" onClick={() => {
+                  void templates.refetch();
+                  void sources.refetch();
+                }}>
+                  Повторить загрузку шаблонов
+                </Button>
+              )}
+              {draft.templateId === MANUAL && (
+                <>
+                  <Field label="Название" required>
+                    <Input aria-label="Название" required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                  </Field>
+                  <Field label="Описание">
+                    <Textarea aria-label="Описание" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+                  </Field>
+                </>
+              )}
+              <DialogFooter>
+                <Button type="submit" disabled={save.isPending || (draft.templateId === MANUAL && !draft.name.trim())}>
+                  {save.isPending ? "Сохраняем…" : draft.id ? "Сохранить" : restoring ? "Восстановить" : "Добавить"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </section>

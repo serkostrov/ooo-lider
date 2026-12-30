@@ -771,6 +771,7 @@ export type Database = {
           return_reason: string | null
           sort: number
           start_date: string | null
+          substage_template_id: string | null
           status_code: string
           template_id: string | null
           updated_at: string
@@ -809,6 +810,7 @@ export type Database = {
           return_reason?: string | null
           sort?: number
           start_date?: string | null
+          substage_template_id?: string | null
           status_code?: string
           template_id?: string | null
           updated_at?: string
@@ -847,12 +849,20 @@ export type Database = {
           return_reason?: string | null
           sort?: number
           start_date?: string | null
+          substage_template_id?: string | null
           status_code?: string
           template_id?: string | null
           updated_at?: string
           work_type_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "object_stages_substage_template_id_fkey"
+            columns: ["substage_template_id"]
+            isOneToOne: false
+            referencedRelation: "stage_substage_templates"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "object_stages_closed_by_fkey"
             columns: ["closed_by"]
@@ -1501,6 +1511,7 @@ export type Database = {
       }
       request_types: {
         Row: {
+          additional_blank_template_ids: string[]
           blank_template_id: string | null
           created_at: string
           deleted_at: string | null
@@ -1516,6 +1527,7 @@ export type Database = {
           uses_representatives: boolean
         }
         Insert: {
+          additional_blank_template_ids?: string[]
           blank_template_id?: string | null
           created_at?: string
           deleted_at?: string | null
@@ -1531,6 +1543,7 @@ export type Database = {
           uses_representatives?: boolean
         }
         Update: {
+          additional_blank_template_ids?: string[]
           blank_template_id?: string | null
           created_at?: string
           deleted_at?: string | null
@@ -1921,6 +1934,62 @@ export type Database = {
             columns: ["uploaded_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stage_substage_templates: {
+        Row: {
+          confirmer_role: string | null
+          duration_days: number | null
+          executor_role: string | null
+          expected_doc: string | null
+          outgoing_doc: string | null
+          remind_days: number | null
+          response_days: number | null
+          created_at: string
+          deleted_at: string | null
+          description: string | null
+          id: string
+          name: string
+          parent_template_id: string
+        }
+        Insert: {
+          confirmer_role?: string | null
+          duration_days?: number | null
+          executor_role?: string | null
+          expected_doc?: string | null
+          outgoing_doc?: string | null
+          remind_days?: number | null
+          response_days?: number | null
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          id?: string
+          name: string
+          parent_template_id: string
+        }
+        Update: {
+          confirmer_role?: string | null
+          duration_days?: number | null
+          executor_role?: string | null
+          expected_doc?: string | null
+          outgoing_doc?: string | null
+          remind_days?: number | null
+          response_days?: number | null
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+          parent_template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stage_substage_templates_parent_template_id_fkey"
+            columns: ["parent_template_id"]
+            isOneToOne: false
+            referencedRelation: "stage_templates"
             referencedColumns: ["id"]
           },
         ]
@@ -2352,9 +2421,14 @@ export type Database = {
         }
         Returns: string
       }
+      add_object_substage_from_template: {
+        Args: { p_parent_id: string; p_template_id: string }
+        Returns: string
+      }
       can_see_object: { Args: { p_object_id: string }; Returns: boolean }
       create_object: {
         Args: {
+          p_excluded_substage_ids?: string[]
           p_member_ids: string[]
           p_object: Json
           p_template_ids: string[]
